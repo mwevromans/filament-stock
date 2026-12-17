@@ -121,7 +121,7 @@ export const weight = (g, t = TEXTS.en) => {
 // ---------------------------------------------------------------------------
 // The card itself. Everything below only runs in the browser.
 
-const VERSION = "1.0.0";
+const VERSION = "1.0.1";
 const VIEWS = ["tiles", "shelf", "list"];
 
 let catalogPromise = null;
@@ -291,6 +291,7 @@ class FilamentStockCard extends Base {
       compact: config.compact === true,
       entity: config.entity || "sensor.filament_stock",
       title: config.title || "Filament",
+      language: config.language || null, // nl or en; default: the HA user's language
     };
     this._key0 = null;
     if (this._hass) this.hass = this._hass;
@@ -325,7 +326,7 @@ class FilamentStockCard extends Base {
     if (!this._config || !this._hass) return;
     const spools = this._spools();
     let body;
-    this._t = texts((this._hass.locale && this._hass.locale.language) || this._hass.language);
+    this._t = texts(this._config.language || (this._hass.locale && this._hass.locale.language) || this._hass.language);
     const t = this._t;
     if (!spools) {
       this._groups = [];

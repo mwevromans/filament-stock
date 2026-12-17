@@ -96,6 +96,7 @@ That's it. 🎉
 | `view` | `tiles` | `tiles`: one spool per colour with counts. `shelf`: every spool drawn on its own, filled to what's left. `list`: one line per colour, heaviest first. |
 | `compact` | `false` | Only for `tiles`: smaller tiles in one grid, no type headings. Nice for a wall tablet. |
 | `title` | `Filament` | The card heading. |
+| `language` | your HA language | `en` or `nl`. Only needed to show the card in another language than your Home Assistant user. |
 | `entity` | `sensor.filament_stock` | Only needed if you renamed the sensor. |
 
 ```yaml
