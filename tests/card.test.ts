@@ -107,3 +107,22 @@ describe("card texts", () => {
     expect(Object.keys(TEXTS.nl).sort()).toEqual(Object.keys(TEXTS.en).sort());
   });
 });
+
+describe("print costs in the card", () => {
+  it("costLine shows the running print first, then the last print, else nothing", async () => {
+    // @ts-expect-error plain JS module
+    const { costLine, TEXTS } = await import("../custom_components/ams_filament_stock/www/ams-filament-stock-card.js");
+    const en = TEXTS.en, nl = TEXTS.nl;
+    expect(costLine({ currency: "EUR", current: 1.2, last: { total_eur: 2.65 } }, en)).toBe("Printing: €1.20 so far");
+    expect(costLine({ currency: "EUR", current: null, last: { total_eur: 2.65 } }, en)).toBe("Last print €2.65");
+    expect(costLine({ currency: "EUR", current: null, last: { total_eur: 2.65 } }, nl)).toBe("Laatste print € 2,65");
+    expect(costLine({ currency: "EUR", current: null, last: null }, en)).toBe("");
+    expect(costLine(undefined, en)).toBe("");
+  });
+  it("money formats other currencies with the code", async () => {
+    // @ts-expect-error plain JS module
+    const { money, TEXTS } = await import("../custom_components/ams_filament_stock/www/ams-filament-stock-card.js");
+    expect(money(2.65, "USD", TEXTS.en)).toBe("2.65 USD");
+    expect(money(2.65, "EUR", TEXTS.nl)).toBe("€ 2,65");
+  });
+});

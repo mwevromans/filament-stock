@@ -169,6 +169,43 @@ When a spool shows up that wasn't in stock, the integration also fires the event
 
 ---
 
+## Print costs (optional)
+
+Off by default. Turn it on with ⚙️ **Configure** on the integration → **Track print costs**. A second screen asks for:
+
+- **Default price per roll** (default €25): used for every filament type without its own price.
+- **Electricity price**: a fixed price per kWh, or a **price sensor** (e.g. a dynamic tariff). The sensor wins when it's set.
+
+Prices per type are optional: when print costs are on, the **+** screen of the card has a field *Price per roll*. It is remembered for that filament type and filled in next time.
+
+**How it's calculated**
+- **Filament:** ha-bambulab reports the grams per AMS tray for each print. Each tray's spool → its type → price per roll ÷ spool size (the tray's `tray_weight`, usually 1000 g). Multi-colour prints are split automatically. A failed print counts the share that was printed.
+- **Electricity:** an estimate, not a meter: the average power of your printer model × the print time × the price *of that minute*. Values used: A1 mini 60 W, A1 90 W, P1P/P1S 110 W, P2S 120 W, X1/X1C 130 W, X1E 140 W, H2S 160 W, H2D 180 W, other models 120 W.
+
+**What you get**
+
+| Entity | What it shows |
+| --- | --- |
+| `sensor.filament_stock_last_print_cost` | Cost of the last print; attributes: name, outcome, grams, filament, electricity, duration, spools |
+| `sensor.filament_stock_current_print_cost` | Cost so far of the running print (0 when idle) |
+| `sensor.filament_stock_total_print_costs` | All print costs together. Home Assistant keeps its history, so you get months and years in the statistics graphs |
+
+The card shows one line under the header ("Last print €2.65" or "Printing: €1.20 so far"); tap it for the recent prints.
+
+After every print the event `ams_filament_stock_print_finished` fires with the same data. Want a permanent archive? Add a [File](https://www.home-assistant.io/integrations/file/) notify entity and an automation like:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: ams_filament_stock_print_finished
+actions:
+  - action: notify.send_message
+    target: { entity_id: notify.print_log }   # your File notify entity
+    data:
+      message: >-
+        {{ trigger.event.data.end[:16] }};{{ trigger.event.data.name }};{{ trigger.event.data.outcome }};{{ trigger.event.data.grams }};{{ trigger.event.data.total_eur }}
+```
+
 ## How it works
 
 ```

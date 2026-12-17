@@ -20,6 +20,8 @@ export const TEXTS = {
     added: (n, kind) => `${n} ${kind} spool${n > 1 ? "s" : ""} added`, tapHint: "Tap a colour: one tap is one spool",
     inStock: "In stock", orderedChip: "Ordered", done: "Done",
     errFinished: "Writing off failed", errRemove: "Removing failed", errArrived: "Marking as arrived failed", errAdd: "Adding failed",
+    printingSoFar: (m) => `Printing: ${m} so far`, lastPrint: (m) => `Last print ${m}`,
+    pricePerRoll: "Price per roll (optional)", recentPrints: "Recent prints",
   },
   nl: {
     sealed: "dicht", open: "open", ordered: "besteld", spools: "spoelen", onWay: "onderweg",
@@ -35,9 +37,27 @@ export const TEXTS = {
     tapHint: "Tik op een kleur: één tik is één spoel",
     inStock: "Op voorraad", orderedChip: "Besteld", done: "Klaar",
     errFinished: "Afschrijven mislukt", errRemove: "Eraf halen mislukt", errArrived: "Binnen zetten mislukt", errAdd: "Toevoegen mislukt",
+    printingSoFar: (m) => `Bezig: tot nu ${m}`, lastPrint: (m) => `Laatste print ${m}`,
+    pricePerRoll: "Prijs per rol (optioneel)", recentPrints: "Recente prints",
   },
 };
 export const texts = (lang) => (String(lang || "").startsWith("nl") ? TEXTS.nl : TEXTS.en);
+
+// Money: "€2.65" (en) / "€ 2,65" (nl) for euros, "2.65 USD" for other currencies.
+export const money = (eur, currency, t = TEXTS.en) => {
+  const n = Number(eur || 0).toFixed(2);
+  const num = t === TEXTS.nl ? n.replace(".", ",") : n;
+  if (currency && currency !== "EUR") return `${num} ${currency}`;
+  return t === TEXTS.nl ? `€ ${num}` : `€${num}`;
+};
+
+// One line under the header: the running print first, else the last one, else nothing.
+export const costLine = (costs, t = TEXTS.en) => {
+  if (!costs) return "";
+  if (typeof costs.current === "number") return t.printingSoFar(money(costs.current, costs.currency, t));
+  if (costs.last) return t.lastPrint(money(costs.last.total_eur, costs.currency, t));
+  return "";
+};
 
 export const colorName = (catalog, fid, hex, fallback) => {
   const h = normHex(hex);
@@ -241,6 +261,12 @@ button:focus-visible,[role=button]:focus-visible{outline:2px solid var(--fs-acce
 .ow svg{display:block;opacity:.75}.ow .n{font-size:.85rem;min-width:0}.ow .n small{display:block;color:var(--fs-muted);font-size:.72rem}
 .thr{display:flex;justify-content:space-between;align-items:center;margin:14px 0 4px}.thr .th{margin:0}
 .onway{border:1.5px dashed var(--fs-line);border-radius:10px;padding:2px 8px 4px;margin-top:10px}
+.cost{font-size:.82rem;color:var(--fs-muted);margin:-2px 0 6px;cursor:pointer;font-variant-numeric:tabular-nums}
+.prints{background:var(--fs-chip);border-radius:10px;padding:6px 10px;margin:0 0 8px;font-size:.8rem}
+.prints div{display:grid;grid-template-columns:auto 1fr auto;gap:8px;padding:3px 0;border-top:1px solid var(--fs-line)}
+.prints div:first-child{border-top:0}.prints span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.price{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:.85rem;color:var(--fs-muted)}
+.price input{width:90px;font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--fs-line);background:var(--card-background-color);color:var(--fs-fg)}
 .done{border:0;background:var(--fs-accent);color:var(--fs-on-accent);border-radius:8px;padding:8px 16px;font-weight:500;cursor:pointer}
 @media (prefers-reduced-motion:no-preference){.sw em{animation:pop .2s}@keyframes pop{from{transform:scale(.6)}}}
 `;
@@ -265,7 +291,13 @@ class FilamentStockCard extends Base {
     this._groups = [];
     this._ordered = [];
     this._addStatus = "sealed"; // add as sealed (in stock) or ordered
+    this._costs = null; // the sensor's "costs" attribute; null when print costs are off
+    this._showPrints = false;
+    this._typedPrice = {}; // fid → price typed in the + screen (kept across re-renders)
     this.shadowRoot.addEventListener("click", (e) => this._click(e));
+    this.shadowRoot.addEventListener("input", (e) => {
+      if (e.target.dataset && e.target.dataset.fid) this._typedPrice[e.target.dataset.fid] = e.target.value;
+    });
     this.shadowRoot.addEventListener("keydown", (e) => {
       if ((e.key === "Enter" || e.key === " ") && e.target.getAttribute("role") === "button") {
         e.preventDefault();
@@ -339,7 +371,8 @@ class FilamentStockCard extends Base {
       const { stock, ordered } = split(spools);
       this._groups = group(stock, this._catalog, this._ams);
       this._ordered = byWeight(group(ordered, this._catalog, new Map()));
-      body = this._header(stock, ordered.length) + (this._adding ? this._addPanel() : this._overview() + this._onTheWay());
+      this._costs = (this._hass.states[this._config.entity].attributes || {}).costs || null;
+      body = this._header(stock, ordered.length) + (this._adding ? this._addPanel() : this._costPart() + this._overview() + this._onTheWay());
     }
     this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card lang="${t === TEXTS.nl ? "nl" : "en"}">${body}</ha-card>`;
   }
@@ -351,6 +384,22 @@ class FilamentStockCard extends Base {
     const onWay = ordered ? ` · ${ordered} ${t.onWay}` : "";
     return `<div class="ch"><div><b>${esc(this._config.title)}</b><br><span>${spools.length} ${t.spools} · ${sealed} ${t.sealed} · ${weight(total, t)}${onWay}</span></div>
 <button class="plus" data-act="plus" aria-label="${t.addSpools}" aria-pressed="${this._adding}">${this._adding ? "×" : "+"}</button></div>`;
+  }
+
+  _costPart() {
+    const t = this._t;
+    const line = costLine(this._costs, t);
+    if (!line) return "";
+    let list = "";
+    if (this._showPrints) {
+      const rows = (this._costs.prints || []).map((p) => {
+        const when = String(p.end || "").slice(0, 16).replace("T", " ");
+        const mark = p.outcome === "finish" ? "✓" : "✗";
+        return `<div><span>${esc(when)} ${mark}</span><span>${esc(p.name)}</span><span>${esc(money(p.total_eur, this._costs.currency, t))}</span></div>`;
+      }).join("");
+      list = `<div class="prints" aria-label="${esc(t.recentPrints)}">${rows}</div>`;
+    }
+    return `<div class="cost" role="button" tabindex="0" data-act="costs" aria-expanded="${this._showPrints}">${esc(line)}</div>${list}`;
   }
 
   _overview() {
@@ -478,8 +527,23 @@ class FilamentStockCard extends Base {
     const kind = this._addStatus === "ordered" ? "ordered" : "sealed";
     const foot = tot ? t.added(tot, kind) : t.tapHint;
     const statusChip = (w, text) => `<button class="chipb" data-act="status" data-s="${w}" aria-pressed="${this._addStatus === w}">${text}</button>`;
-    return `<div class="th">${t.addSpools}</div><div class="chips">${statusChip("sealed", t.inStock)}${statusChip("ordered", t.orderedChip)}</div><div class="chips">${visible.map(chip).join("")}${more}</div>${grid}
+    const fid = this._addFid();
+    const priceField = this._costs && fid
+      ? `<label class="price">${esc(t.pricePerRoll)} <input type="number" min="0" step="0.01" inputmode="decimal" data-fid="${esc(fid)}" value="${esc(this._priceFor(fid))}"></label>`
+      : "";
+    return `<div class="th">${t.addSpools}</div><div class="chips">${statusChip("sealed", t.inStock)}${statusChip("ordered", t.orderedChip)}</div>${priceField}<div class="chips">${visible.map(chip).join("")}${more}</div>${grid}
 <div class="foot"><span>${this._error ? `<span class="err">${esc(this._error)}</span>` : foot}</span><button class="done" data-act="done">${t.done}</button></div>`;
+  }
+
+  _addFid() {
+    const c = this._catalog.find((x) => x.type === this._addType);
+    return c ? c.fid : null;
+  }
+
+  _priceFor(fid) {
+    if (fid in this._typedPrice) return this._typedPrice[fid];
+    const p = this._costs && this._costs.prices && this._costs.prices[fid];
+    return p == null ? "" : String(p);
   }
 
   // Call an ams_filament_stock action; only update the counter on success, otherwise show a message.
@@ -513,6 +577,8 @@ class FilamentStockCard extends Base {
       this._addType = null;
     } else if (act === "color") {
       this._open = this._open === d.k ? null : d.k;
+    } else if (act === "costs") {
+      this._showPrints = !this._showPrints;
     } else if (act === "close") {
       this._open = null;
     } else if (act === "sure") {
@@ -542,7 +608,10 @@ class FilamentStockCard extends Base {
     } else if (act === "add") {
       const c = this._catalog[Number(d.i)];
       const key = c.code;
-      this._call("add", { fid: c.fid, type: c.type, hex: normHex(c.hex), color: c.name, count: 1, status: this._addStatus }, this._t.errAdd, () => {
+      const data = { fid: c.fid, type: c.type, hex: normHex(c.hex), color: c.name, count: 1, status: this._addStatus };
+      const price = parseFloat(String(this._priceFor(c.fid)).replace(",", "."));
+      if (this._costs && price >= 0) data.price = price;
+      this._call("add", data, this._t.errAdd, () => {
         this._added[key] = (this._added[key] || 0) + 1;
       });
     }
