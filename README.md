@@ -78,7 +78,7 @@ Within a minute, the spools that are in your AMS right now are added as *open*, 
 Edit a dashboard, click **+ Add card**, search for **Filament stock** and pick it. Choose the view (tiles, shelf or list) and the title in the form. Or choose **Manual** and paste:
 
 ```yaml
-type: custom:filament-stock-card
+type: custom:ams-filament-stock-card
 view: tiles
 ```
 
@@ -103,7 +103,7 @@ That's it. 🎉
 | `entity` | `sensor.filament_stock` | Only needed if you renamed the sensor. |
 
 ```yaml
-type: custom:filament-stock-card
+type: custom:ams-filament-stock-card
 view: shelf
 title: Filament shelf
 ```
@@ -131,7 +131,7 @@ The integration adds a device **Filament stock** with:
 | buy filament | **+** → *Ordered* → tap the colours. When the parcel arrives: **Arrived** or **All arrived**. |
 | buy filament and put it straight on the shelf | **+** → *In stock* → tap the colours. |
 | added one too many | Tap the colour, then **−** on a sealed spool. |
-| use a spool without RFID or on an external holder | Add it as sealed, then set its weight with the action `filament_stock.set_weight` (this makes it open). |
+| use a spool without RFID or on an external holder | Add it as sealed, then set its weight with the action `ams_filament_stock.set_weight` (this makes it open). |
 
 ### Actions
 
@@ -139,16 +139,16 @@ The card uses these actions. You can also use them yourself in automations or fr
 
 | Action | Fields | What it does |
 | --- | --- | --- |
-| `filament_stock.add` | `fid`, `type`, `hex`, `color`, `count`, `status` (`sealed`/`ordered`) | Add spools |
-| `filament_stock.finished` | `id` | Remove one spool (empty) |
-| `filament_stock.remove_sealed` | `fid`, `hex` | Remove the newest sealed spool of that colour |
-| `filament_stock.arrived` | `id` (optional) | Ordered → sealed. Without `id`: all ordered spools |
-| `filament_stock.set_weight` | `id`, `g` | Set the remaining weight |
+| `ams_filament_stock.add` | `fid`, `type`, `hex`, `color`, `count`, `status` (`sealed`/`ordered`) | Add spools |
+| `ams_filament_stock.finished` | `id` | Remove one spool (empty) |
+| `ams_filament_stock.remove_sealed` | `fid`, `hex` | Remove the newest sealed spool of that colour |
+| `ams_filament_stock.arrived` | `id` (optional) | Ordered → sealed. Without `id`: all ordered spools |
+| `ams_filament_stock.set_weight` | `id`, `g` | Set the remaining weight |
 
 You can find a spool's `id` in **Developer tools → States → sensor.filament_stock**, attribute `spools`. Example:
 
 ```yaml
-action: filament_stock.set_weight
+action: ams_filament_stock.set_weight
 data:
   id: "1734000000000-4"
   g: 273
@@ -165,7 +165,7 @@ The state is the number of spools in stock (ordered ones not included). The list
    | selectattr('status', 'eq', 'sealed') | list | count }}
 ```
 
-When a spool shows up that wasn't in stock, the integration also fires the event `filament_stock_unexpected` with `uuid`, `type`, `color` and `hex`. You can trigger your own automations on it.
+When a spool shows up that wasn't in stock, the integration also fires the event `ams_filament_stock_unexpected` with `uuid`, `type`, `color` and `hex`. You can trigger your own automations on it.
 
 ---
 
@@ -173,10 +173,10 @@ When a spool shows up that wasn't in stock, the integration also fires the event
 
 ```
 AMS tray sensors (ha-bambulab)          card (+, Empty, Arrived, …)
-        │ every minute                           │ calls filament_stock.<action>
+        │ every minute                           │ calls ams_filament_stock.<action>
         ▼                                        ▼
    ┌─────────────── Filament stock integration ───────────────┐
-   │ reads the list from .storage/filament_stock, runs one     │
+   │ reads the list from .storage/ams_filament_stock, runs one     │
    │ step, saves it and updates sensor.filament_stock          │
    └───────────────────────────────────────────────────────────┘
         ▼
@@ -186,18 +186,27 @@ AMS tray sensors (ha-bambulab)          card (+, Empty, Arrived, …)
 
 - **The AMS slots** are found by their `tray_uuid` attribute, so every AMS is included without configuration. The integration skips empty slots, slots without RFID (uuid all zeros) and `*_active_tray` (a copy of the active slot).
 - **All list logic** is in `logic.py`, a plain Python module without Home Assistant imports, with its own tests.
-- **The list is stored** in `.storage/filament_stock`, so it survives restarts and crashes. The big `spools` attribute is kept out of the recorder.
+- **The list is stored** in `.storage/ams_filament_stock`, so it survives restarts and crashes. The big `spools` attribute is kept out of the recorder.
 - **The card** is served by the integration and loaded on every dashboard automatically.
+
+## Upgrading from 1.x
+
+Version 2.0 has a new internal name (`ams_filament_stock` instead of `filament_stock`), because another integration already used that name. If you installed 1.x:
+
+1. Write down your spools or take a screenshot of the card (your list does not carry over automatically).
+2. Delete the integration in **Settings → Devices & services** and remove it in the Marketplace/HACS.
+3. Restart, then install 2.0 as described above.
+4. In your dashboards, change `custom:filament-stock-card` to `custom:ams-filament-stock-card`. Actions are now `ams_filament_stock.*`.
 
 ## Good to know
 
-- **Removing the integration deletes your list.** *Settings → Devices & services → Filament stock → Delete* also removes `.storage/filament_stock`. To reinstall or update, use the Marketplace (that only replaces the code, your stock stays). Home Assistant backups include the list.
+- **Removing the integration deletes your list.** *Settings → Devices & services → Filament stock → Delete* also removes `.storage/ams_filament_stock`. To reinstall or update, use the Marketplace (that only replaces the code, your stock stays). Home Assistant backups include the list.
 - **A spool from an order you didn't mark as arrived** opens the oldest *ordered* spool of that colour when there's no sealed one, so it isn't counted twice.
 - **An AMS that drops out for a while** doesn't make written-off spools come back: they stay remembered until their slot is seen holding something else.
 
 ## Troubleshooting
 
-**The card says "Custom element doesn't exist: filament-stock-card".**
+**The card says "Custom element doesn't exist: ams-filament-stock-card".**
 Refresh the browser (Ctrl+F5). In the phone app, go to **Settings → Companion app → Debugging → Reset frontend cache**. Also check that the integration is added (step 3).
 
 **The card says "Filament stock not available".**
@@ -207,7 +216,7 @@ The integration isn't loaded. Look at **Settings → Devices & services → Fila
 Only spools with a Bambu RFID tag are tracked automatically. Check the tray sensor: `tray_uuid` must not be all zeros.
 
 **The weight is wrong.**
-The AMS can only estimate it for Bambu spools it has tracked from the start. Correct it with `filament_stock.set_weight`. Because weights only go down, the sync won't undo your correction.
+The AMS can only estimate it for Bambu spools it has tracked from the start. Correct it with `ams_filament_stock.set_weight`. Because weights only go down, the sync won't undo your correction.
 
 ## Development
 

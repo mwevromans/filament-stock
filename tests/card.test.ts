@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 // @ts-expect-error plain JS module
-import { group, colorName, amsPlaces, amsLabel, counts, weight, byWeight, normHex, split } from "../custom_components/filament_stock/www/filament-stock-card.js";
+import { group, colorName, amsPlaces, amsLabel, counts, weight, byWeight, normHex, split } from "../custom_components/ams_filament_stock/www/ams-filament-stock-card.js";
 
 const cat = [{ fid: "GFA00", type: "PLA", hex: "#000000", cols: ["#000000"], name: "Black", code: "10101" }];
 const sp = (o: any) => ({ id: "x", fid: "GFA00", type: "PLA", hex: "#000000", color: "Black", status: "sealed", uuid: "", g: 1000, since: "", ...o });
@@ -96,7 +96,7 @@ describe("filament card", () => {
 describe("card texts", () => {
   it("follows the language: Dutch for nl, English otherwise", async () => {
     // @ts-expect-error plain JS module
-    const { texts, TEXTS, counts, weight } = await import("../custom_components/filament_stock/www/filament-stock-card.js");
+    const { texts, TEXTS, counts, weight } = await import("../custom_components/ams_filament_stock/www/ams-filament-stock-card.js");
     expect(texts("nl")).toBe(TEXTS.nl);
     expect(texts("nl-BE")).toBe(TEXTS.nl);
     expect(texts("de")).toBe(TEXTS.en);

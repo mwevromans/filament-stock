@@ -132,7 +132,7 @@ def read_trays(hass: HomeAssistant) -> tuple[list[dict], set[str], dict[str, dic
 
 
 class FilamentStock:
-    """The stock list: stored in .storage/filament_stock, changed only through run()."""
+    """The stock list: stored in .storage/ams_filament_stock, changed only through run()."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass

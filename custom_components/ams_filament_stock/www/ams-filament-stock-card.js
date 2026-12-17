@@ -306,7 +306,7 @@ class FilamentStockCard extends Base {
   }
 
   static getConfigElement() {
-    return document.createElement("filament-stock-card-editor");
+    return document.createElement("ams-filament-stock-card-editor");
   }
 
   static getStubConfig() {
@@ -482,10 +482,10 @@ class FilamentStockCard extends Base {
 <div class="foot"><span>${this._error ? `<span class="err">${esc(this._error)}</span>` : foot}</span><button class="done" data-act="done">${t.done}</button></div>`;
   }
 
-  // Call a filament_stock action; only update the counter on success, otherwise show a message.
+  // Call an ams_filament_stock action; only update the counter on success, otherwise show a message.
   _call(service, data, message, ok) {
     Promise.resolve()
-      .then(() => this._hass.callService("filament_stock", service, data))
+      .then(() => this._hass.callService("ams_filament_stock", service, data))
       .then(() => {
         if (ok) {
           ok();
@@ -600,15 +600,15 @@ class FilamentStockCardEditor extends Base {
   }
 }
 
-if (typeof customElements !== "undefined" && !customElements.get("filament-stock-card-editor")) {
-  customElements.define("filament-stock-card-editor", FilamentStockCardEditor);
+if (typeof customElements !== "undefined" && !customElements.get("ams-filament-stock-card-editor")) {
+  customElements.define("ams-filament-stock-card-editor", FilamentStockCardEditor);
 }
 
-if (typeof customElements !== "undefined" && !customElements.get("filament-stock-card")) {
-  customElements.define("filament-stock-card", FilamentStockCard);
+if (typeof customElements !== "undefined" && !customElements.get("ams-filament-stock-card")) {
+  customElements.define("ams-filament-stock-card", FilamentStockCard);
   window.customCards = window.customCards || [];
   window.customCards.push({
-    type: "filament-stock-card",
+    type: "ams-filament-stock-card",
     name: "Filament stock",
     description: "Filament spools per colour: sealed, open, in the AMS and on order.",
   });

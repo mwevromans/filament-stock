@@ -1,6 +1,6 @@
-"""Builds custom_components/filament_stock/www/filament-colors.json from BambuStudio's filaments_color_codes.json.
+"""Builds custom_components/ams_filament_stock/www/filament-colors.json from BambuStudio's filaments_color_codes.json.
 
-Usage: python3 tools/filament_colors.py <filaments_color_codes.json> custom_components/filament_stock/www/filament-colors.json
+Usage: python3 tools/filament_colors.py <filaments_color_codes.json> custom_components/ams_filament_stock/www/filament-colors.json
 """
 import json
 import sys

@@ -1,0 +1,22 @@
+name: Release
+
+# When a release is published, attach ams_filament_stock.zip (the integration folder).
+# The Marketplace/HACS downloads this zip, so the asset's download count = installs and updates.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build zip
+        run: cd custom_components/ams_filament_stock && zip -r "$GITHUB_WORKSPACE/ams_filament_stock.zip" . -x "__pycache__/*"
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" ams_filament_stock.zip --clobber

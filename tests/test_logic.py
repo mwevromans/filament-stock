@@ -1,10 +1,10 @@
-"""Tests for custom_components/filament_stock/logic.py (pure Python, no Home Assistant needed)."""
+"""Tests for custom_components/ams_filament_stock/logic.py (pure Python, no Home Assistant needed)."""
 
 import importlib.util
 from pathlib import Path
 
 _spec = importlib.util.spec_from_file_location(
-    "logic", Path(__file__).parent.parent / "custom_components" / "filament_stock" / "logic.py"
+    "logic", Path(__file__).parent.parent / "custom_components" / "ams_filament_stock" / "logic.py"
 )
 logic = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(logic)
