@@ -72,7 +72,7 @@ Within a minute, the spools that are in your AMS right now are added as *open*, 
 
 ### Step 4: Add the card to a dashboard
 
-Edit a dashboard, click **+ Add card**, search for **Filament stock** and pick it. Or choose **Manual** and paste:
+Edit a dashboard, click **+ Add card**, search for **Filament stock** and pick it. Choose the view (tiles, shelf or list) and the title in the form. Or choose **Manual** and paste:
 
 ```yaml
 type: custom:filament-stock-card

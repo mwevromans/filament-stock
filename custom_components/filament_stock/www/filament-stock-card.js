@@ -121,7 +121,7 @@ export const weight = (g, t = TEXTS.en) => {
 // ---------------------------------------------------------------------------
 // The card itself. Everything below only runs in the browser.
 
-const VERSION = "1.0.1";
+const VERSION = "1.0.2";
 const VIEWS = ["tiles", "shelf", "list"];
 
 let catalogPromise = null;
@@ -307,6 +307,14 @@ class FilamentStockCard extends Base {
     this._key0 = key;
     this._ams = ams;
     this._render();
+  }
+
+  static getConfigElement() {
+    return document.createElement("filament-stock-card-editor");
+  }
+
+  static getStubConfig() {
+    return { view: "tiles" };
   }
 
   getCardSize() {
@@ -544,6 +552,59 @@ class FilamentStockCard extends Base {
     }
     this._render();
   }
+}
+
+// Visual editor: a plain ha-form with the card options.
+const EDITOR_LABELS = {
+  en: { view: "View", title: "Title", compact: "Compact (tiles only)", language: "Language", entity: "Entity",
+        tiles: "Tiles", shelf: "Shelf", list: "List", auto: "Same as Home Assistant" },
+  nl: { view: "Weergave", title: "Titel", compact: "Compact (alleen tegels)", language: "Taal", entity: "Entiteit",
+        tiles: "Tegels", shelf: "Plank", list: "Lijst", auto: "Zelfde als Home Assistant" },
+};
+
+class FilamentStockCardEditor extends Base {
+  setConfig(config) {
+    this._config = { ...config };
+    this._render();
+  }
+
+  set hass(h) {
+    this._hass = h;
+    this._render();
+  }
+
+  _render() {
+    if (!this._hass || !this._config) return;
+    const lang = String((this._hass.locale && this._hass.locale.language) || this._hass.language || "");
+    const l = lang.startsWith("nl") ? EDITOR_LABELS.nl : EDITOR_LABELS.en;
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      this._form.addEventListener("value-changed", (e) => {
+        const config = { ...e.detail.value };
+        for (const k of ["language", "entity", "title"]) if (!config[k] || config[k] === "auto") delete config[k];
+        if (!config.compact) delete config.compact;
+        this._config = config;
+        this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+      });
+      this.appendChild(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.data = { view: "tiles", language: "auto", ...this._config };
+    this._form.schema = [
+      { name: "view", selector: { select: { mode: "dropdown", options: VIEWS.map((v) => ({ value: v, label: l[v] })) } } },
+      { name: "title", selector: { text: {} } },
+      { name: "compact", selector: { boolean: {} } },
+      { name: "language", selector: { select: { mode: "dropdown", options: [
+        { value: "auto", label: l.auto }, { value: "en", label: "English" }, { value: "nl", label: "Nederlands" },
+      ] } } },
+      { name: "entity", selector: { entity: { domain: "sensor" } } },
+    ];
+    this._form.computeLabel = (item) => l[item.name] || item.name;
+  }
+}
+
+if (typeof customElements !== "undefined" && !customElements.get("filament-stock-card-editor")) {
+  customElements.define("filament-stock-card-editor", FilamentStockCardEditor);
 }
 
 if (typeof customElements !== "undefined" && !customElements.get("filament-stock-card")) {
