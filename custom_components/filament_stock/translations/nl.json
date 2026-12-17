@@ -1,0 +1,112 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Filamentvoorraad",
+        "description": "Houdt je filamentvoorraad bij vanuit het Bambu Lab AMS (via de integratie ha-bambulab). De spoelen die nu in het AMS zitten, komen er bij de eerste sync als open bij.",
+        "data": {
+          "notify": "Meldingsactie"
+        },
+        "data_description": {
+          "notify": "Waar meldingen over een spoel die niet op voorraad was heen gaan, bv. notify.mobile_app_jouw_telefoon. Leeg: een melding in Home Assistant."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Filamentvoorraad is al ingesteld."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Filamentvoorraad",
+        "data": {
+          "notify": "Meldingsactie"
+        },
+        "data_description": {
+          "notify": "Waar meldingen over een spoel die niet op voorraad was heen gaan. Leeg: een melding in Home Assistant."
+        }
+      }
+    }
+  },
+  "services": {
+    "add": {
+      "name": "Spoelen toevoegen",
+      "description": "Dichte of bestelde spoelen van één kleur toevoegen.",
+      "fields": {
+        "fid": {
+          "name": "Filament-ID",
+          "description": "Bambu filament-ID, bv. GFA00 voor PLA Basic."
+        },
+        "type": {
+          "name": "Type",
+          "description": "Filamenttype, bv. PLA Basic."
+        },
+        "hex": {
+          "name": "Kleurcode",
+          "description": "Kleur als #RRGGBB."
+        },
+        "color": {
+          "name": "Kleurnaam",
+          "description": "Kleurnaam, bv. Jade White."
+        },
+        "count": {
+          "name": "Aantal",
+          "description": "Aantal spoelen."
+        },
+        "status": {
+          "name": "Staat",
+          "description": "sealed (op voorraad) of ordered (besteld)."
+        }
+      }
+    },
+    "finished": {
+      "name": "Spoel op",
+      "description": "Eén spoel van de lijst halen.",
+      "fields": {
+        "id": {
+          "name": "Spoel-ID",
+          "description": "De id uit het attribuut spools."
+        }
+      }
+    },
+    "remove_sealed": {
+      "name": "Dichte spoel eraf",
+      "description": "De nieuwste dichte spoel van een kleur eraf halen.",
+      "fields": {
+        "fid": {
+          "name": "Filament-ID",
+          "description": "Bambu filament-ID."
+        },
+        "hex": {
+          "name": "Kleurcode",
+          "description": "Kleur als #RRGGBB."
+        }
+      }
+    },
+    "set_weight": {
+      "name": "Gewicht corrigeren",
+      "description": "Het restgewicht van één spoel zetten. Een dichte spoel wordt open.",
+      "fields": {
+        "id": {
+          "name": "Spoel-ID",
+          "description": "De id uit het attribuut spools."
+        },
+        "g": {
+          "name": "Restgewicht",
+          "description": "Gram filament dat er nog op zit."
+        }
+      }
+    },
+    "arrived": {
+      "name": "Bestelde spoelen binnen",
+      "description": "Bestelde spoelen worden dichte voorraad. Zonder id: alle bestelde.",
+      "fields": {
+        "id": {
+          "name": "Spoel-ID",
+          "description": "Eén bestelde spoel; leeg voor alle."
+        }
+      }
+    }
+  }
+}

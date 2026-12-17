@@ -1,0 +1,244 @@
+"""Tests for custom_components/filament_stock/logic.py (pure Python, no Home Assistant needed)."""
+
+import importlib.util
+from pathlib import Path
+
+_spec = importlib.util.spec_from_file_location(
+    "logic", Path(__file__).parent.parent / "custom_components" / "filament_stock" / "logic.py"
+)
+logic = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(logic)
+
+TODAY = "2026-12-13"
+
+
+def step(spools=None, slots=None, action=None, today=TODAY, seed="s", started=True, written_off=None):
+    return logic.step(spools or [], slots or [], action, today, seed, started, written_off or [])
+
+
+def spool(**p):
+    return {"fid": "GFA00", "type": "PLA Basic", "hex": "#000000", "color": "Black",
+            "status": "open", "uuid": None, "g": 1000, "since": "2026-12-01", **p}
+
+
+def slot(**p):
+    return {"fid": "GFA00", "type": "PLA Basic", "hex": "#000000FF", "color": "Black", "g": 900, **p}
+
+
+def has(d, **expected):
+    return all(d.get(k) == v for k, v in expected.items())
+
+
+def ids(out):
+    return [s["id"] for s in out["spools"]]
+
+
+def by_id(out, i):
+    return next(s for s in out["spools"] if s["id"] == i)
+
+
+def test_add_adds_count_sealed_spools():
+    out = step(action={"action": "add", "fid": "GFA01", "type": "PLA Matte", "hex": "#B15533", "color": "Terracotta", "count": 2})
+    assert len(out["spools"]) == 2
+    for s in out["spools"]:
+        assert has(s, fid="GFA01", type="PLA Matte", hex="#B15533", color="Terracotta",
+                   status="sealed", g=1000, uuid=None, since=TODAY)
+    assert out["spools"][0]["id"] != out["spools"][1]["id"]
+
+
+def test_ids_unique_same_seed():
+    action = {"action": "add", "fid": "GFA00", "type": "PLA Basic", "hex": "#000000", "color": "Black", "count": 1}
+    one = step(action=action, seed="same")
+    two = step(spools=one["spools"], action=action, seed="same")
+    assert len(two["spools"]) == 2
+    assert two["spools"][0]["id"] != two["spools"][1]["id"]
+
+
+def test_first_sync_adopts_the_ams_spools_silently_and_skips_known_ones():
+    spools = [spool(id="a", uuid="KNOWN", g=300)]
+    out = step(spools=spools, started=False, action={"action": "sync"}, slots=[
+        slot(uuid="KNOWN", g=900), slot(uuid="IN_AMS", fid="GFA01", hex="#b15533ff", g=321),
+        slot(uuid="NO_WEIGHT", fid="GFA01", g=None)])
+    assert out["started"] is True
+    assert len(out["spools"]) == 3
+    assert has(out["spools"][0], id="a", g=300)
+    assert has(out["spools"][1], fid="GFA01", hex="#B15533", status="open", uuid="IN_AMS", g=321, since=TODAY)
+    assert has(out["spools"][2], uuid="NO_WEIGHT", g=1000)
+    assert len(set(ids(out))) == 3
+    assert out["unexpected"] == []
+
+
+def test_sync_without_slots_does_not_start():
+    out = step(started=False, action={"action": "sync"}, slots=[])
+    assert out["started"] is False
+    assert out["spools"] == []
+
+
+def test_sync_opens_oldest_sealed_of_same_colour():
+    spools = [spool(id="a", status="sealed", since="2026-12-05"), spool(id="b", status="sealed", since="2026-12-01")]
+    out = step(spools=spools, action={"action": "sync"}, slots=[slot(uuid="NEW1", g=990)])
+    assert out["unexpected"] == []
+    assert len(out["spools"]) == 2
+    assert has(by_id(out, "b"), status="open", uuid="NEW1", g=990, since=TODAY)
+    assert has(by_id(out, "a"), status="sealed", uuid=None, g=1000)
+
+
+def test_sync_unknown_colour_adds_open_and_reports_unexpected():
+    out = step(spools=[spool(id="a", status="sealed")], action={"action": "sync"},
+               slots=[slot(uuid="NEW2", fid="GFG02", type="PETG HF", hex="#FFFFFFFF", color="White", g=800)])
+    assert len(out["spools"]) == 2
+    assert has(out["spools"][1], fid="GFG02", type="PETG HF", hex="#FFFFFF", color="White",
+               status="open", uuid="NEW2", g=800, since=TODAY)
+    assert out["unexpected"] == [{"uuid": "NEW2", "type": "PETG HF", "color": "White", "hex": "#FFFFFF"}]
+
+
+def test_sync_updates_weight_of_known_uuid():
+    out = step(spools=[spool(id="a", uuid="U1", g=500)], action={"action": "sync"}, slots=[slot(uuid="U1", g=480)])
+    assert len(out["spools"]) == 1
+    assert has(out["spools"][0], id="a", uuid="U1", g=480, status="open", since="2026-12-01")
+    assert out["unexpected"] == []
+
+
+def test_sync_never_raises_the_weight_of_a_known_spool():
+    out = step(spools=[spool(id="a", uuid="U1", g=250)], action={"action": "sync"}, slots=[slot(uuid="U1", g=1000)])
+    assert out["spools"][0]["g"] == 250
+
+
+def test_weight_sets_the_weight_of_one_spool():
+    spools = [spool(id="a", uuid="U1", g=1000), spool(id="b", uuid="U2", g=700)]
+    out = step(spools=spools, action={"action": "weight", "id": "a", "g": "250"})
+    assert [s["g"] for s in out["spools"]] == [250, 700]
+
+
+def test_weight_on_a_sealed_spool_opens_it():
+    out = step(spools=[spool(id="a", status="sealed", g=1000)], action={"action": "weight", "id": "a", "g": 300})
+    assert has(out["spools"][0], status="open", g=300, uuid=None)
+
+
+def test_weight_at_10_g_or_less_writes_the_spool_off():
+    out = step(spools=[spool(id="a", uuid="U1", g=300)], action={"action": "weight", "id": "a", "g": 5})
+    assert out["spools"] == []
+    assert out["written_off"] == ["U1"]
+
+
+def test_no_remain_keeps_weight():
+    out = step(spools=[spool(id="a", uuid="U1", g=500)], action={"action": "sync"}, slots=[slot(uuid="U1", g=None)])
+    assert len(out["spools"]) == 1
+    assert out["spools"][0]["g"] == 500
+
+
+def test_sync_writes_off_at_10_g():
+    spools = [spool(id="a", uuid="U1", g=500), spool(id="b", uuid="U2", g=500)]
+    out = step(spools=spools, action={"action": "sync"}, slots=[slot(uuid="U1", g=11), slot(uuid="U2", g=10)])
+    assert ids(out) == ["a"]
+    assert out["spools"][0]["g"] == 11
+
+
+def test_written_off_spool_still_in_ams_is_not_re_detected():
+    spools = [spool(id="a", uuid="U1", g=500), spool(id="d1", status="sealed", since="2026-12-01"),
+              spool(id="d2", status="sealed", since="2026-12-02")]
+    written_off = []
+    slots = [slot(uuid="U1", g=8)]
+    for _ in range(3):
+        out = step(spools=spools, written_off=written_off, slots=slots, action={"action": "sync"})
+        assert out["unexpected"] == []
+        assert ids(out) == ["d1", "d2"]
+        assert all(s["status"] == "sealed" and s["uuid"] is None for s in out["spools"])
+        assert out["written_off"] == ["U1"]
+        spools, written_off = out["spools"], out["written_off"]
+
+
+def test_finished_on_a_spool_still_in_ams_does_not_open_a_sealed_one():
+    fin = step(spools=[spool(id="a", uuid="U1", g=500), spool(id="d1", status="sealed")],
+               action={"action": "finished", "id": "a"})
+    assert ids(fin) == ["d1"]
+    assert fin["written_off"] == ["U1"]
+    sync = step(spools=fin["spools"], written_off=fin["written_off"], slots=[slot(uuid="U1", g=480)],
+                action={"action": "sync"})
+    assert sync["unexpected"] == []
+    assert sync["spools"] == fin["spools"]
+    assert sync["written_off"] == ["U1"]
+
+
+def test_readd_after_finished():
+    fin = step(spools=[spool(id="a", uuid="U1", g=500), spool(id="b", uuid="U2", g=700)],
+               action={"action": "finished", "id": "a"})
+    assert ids(fin) == ["b"]
+    # One sync with only U2 in the slots: U1 leaves the written_off list.
+    gone = step(spools=fin["spools"], written_off=fin["written_off"], action={"action": "sync"},
+                slots=[slot(uuid="U2", g=690)])
+    assert gone["written_off"] == []
+    back = step(spools=gone["spools"], written_off=gone["written_off"], action={"action": "sync"},
+                slots=[slot(uuid="U2", g=690), slot(uuid="U1", g=480)])
+    assert len(back["spools"]) == 2
+    assert has(back["spools"][1], status="open", uuid="U1", g=480)
+    assert [u["uuid"] for u in back["unexpected"]] == ["U1"]
+
+
+def test_printer_offline_keeps_written_off():
+    sealed = [spool(id="d1", status="sealed", since="2026-12-01"), spool(id="d2", status="sealed", since="2026-12-02")]
+    slots = [slot(uuid="U1", g=8)]
+    off = step(spools=[spool(id="a", uuid="U1", g=500), *sealed], slots=slots, action={"action": "sync"})
+    assert off["spools"] == sealed
+    assert off["written_off"] == ["U1"]
+    out = step(spools=off["spools"], written_off=off["written_off"], slots=[], action={"action": "sync"})
+    assert out["written_off"] == ["U1"]
+    back = step(spools=out["spools"], written_off=out["written_off"], slots=slots, action={"action": "sync"})
+    assert back["unexpected"] == []
+    assert back["spools"] == sealed
+    assert back["written_off"] == ["U1"]
+
+
+def test_written_off_keeps_the_last_50():
+    old = [f"X{i}" for i in range(50)]
+    out = step(spools=[spool(id="a", uuid="U1")], written_off=old, action={"action": "finished", "id": "a"})
+    assert len(out["written_off"]) == 50
+    assert out["written_off"][0] == "X1"
+    assert out["written_off"][49] == "U1"
+
+
+def test_add_with_status_ordered_adds_ordered_spools():
+    out = step(action={"action": "add", "fid": "GFA01", "type": "PLA Matte", "hex": "#B15533", "color": "Terracotta",
+                       "count": 2, "status": "ordered"})
+    assert [s["status"] for s in out["spools"]] == ["ordered", "ordered"]
+
+
+def test_add_with_an_unknown_status_falls_back_to_sealed():
+    out = step(action={"action": "add", "fid": "GFA01", "type": "PLA Matte", "hex": "#B15533", "color": "Terracotta",
+                       "count": 1, "status": "open"})
+    assert out["spools"][0]["status"] == "sealed"
+
+
+def test_sync_never_opens_an_ordered_spool():
+    out = step(spools=[spool(id="a", status="ordered", since="2026-12-01")], action={"action": "sync"},
+               slots=[slot(uuid="NEW1", g=990)])
+    assert has(by_id(out, "a"), status="ordered", uuid=None)
+    assert len(out["unexpected"]) == 1
+
+
+def test_arrived_with_id_turns_one_ordered_spool_into_sealed_dated_today():
+    spools = [spool(id="a", status="ordered", since="2026-12-01"), spool(id="b", status="ordered", since="2026-12-01")]
+    out = step(spools=spools, action={"action": "arrived", "id": "a"})
+    assert has(by_id(out, "a"), status="sealed", since=TODAY)
+    assert has(by_id(out, "b"), status="ordered", since="2026-12-01")
+
+
+def test_arrived_without_id_turns_all_ordered_into_sealed_leaves_open_ones():
+    spools = [spool(id="a", status="ordered"), spool(id="b", status="ordered"), spool(id="c", status="open", uuid="U1", g=400)]
+    out = step(spools=spools, action={"action": "arrived"})
+    assert [s["status"] for s in out["spools"]] == ["sealed", "sealed", "open"]
+    assert out["spools"][2]["since"] == "2026-12-01"
+
+
+def test_remove_sealed_removes_newest_sealed_only():
+    spools = [spool(id="old", status="sealed", since="2026-12-01"), spool(id="new", status="sealed", since="2026-12-10"),
+              spool(id="middle", status="sealed", since="2026-12-05"),
+              spool(id="open", status="open", uuid="U1", g=600, since="2026-12-12"),
+              spool(id="other", status="sealed", hex="#FFFFFF", since="2026-12-11")]
+    out = step(spools=spools, action={"action": "remove_sealed", "fid": "GFA00", "hex": "#000000ff"})
+    assert ids(out) == ["old", "middle", "open", "other"]
+
+
+def test_hex_normalised():
+    out = step(action={"action": "add", "fid": "GFA01", "type": "PLA Matte", "hex": "#b15533ff", "color": "Terracotta", "count": 1})
+    assert out["spools"][0]["hex"] == "#B15533"

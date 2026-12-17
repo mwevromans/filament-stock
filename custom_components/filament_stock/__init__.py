@@ -1,0 +1,183 @@
+"""Filament stock: keeps a filament stock list in sync with the Bambu Lab AMS (via ha-bambulab)."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components import persistent_notification
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import ServiceValidationError
+import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.util import dt as dt_util
+
+from .const import CARD, CONF_NOTIFY, DOMAIN, EVENT_UNEXPECTED, SYNC_SECONDS, URL_BASE, VERSION
+from .logic import step
+
+_LOGGER = logging.getLogger(__name__)
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+PLATFORMS = [Platform.SENSOR]
+
+SERVICES = {
+    "add": vol.Schema({
+        vol.Required("fid"): cv.string,
+        vol.Required("type"): cv.string,
+        vol.Required("hex"): cv.string,
+        vol.Required("color"): cv.string,
+        vol.Optional("count", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=50)),
+        vol.Optional("status", default="sealed"): vol.In(["sealed", "ordered"]),
+    }),
+    "finished": vol.Schema({vol.Required("id"): cv.string}),
+    "remove_sealed": vol.Schema({vol.Required("fid"): cv.string, vol.Required("hex"): cv.string}),
+    "set_weight": vol.Schema({
+        vol.Required("id"): cv.string,
+        vol.Required("g"): vol.All(vol.Coerce(int), vol.Range(min=0, max=5000)),
+    }),
+    "arrived": vol.Schema({vol.Optional("id", default=""): cv.string}),
+}
+# Service name → action name in logic.step
+ACTIONS = {"add": "add", "finished": "finished", "remove_sealed": "remove_sealed", "set_weight": "weight", "arrived": "arrived"}
+
+
+def ams_slots(hass: HomeAssistant) -> list[dict]:
+    """The AMS slots holding a Bambu spool, found by their tray_uuid attribute.
+
+    Skipped: unavailable/unknown, empty slots, slots without RFID (uuid of zeros)
+    and sensor.*_active_tray (a copy of the active slot).
+    """
+    slots = []
+    for st in hass.states.async_all("sensor"):
+        a = st.attributes
+        if "tray_uuid" not in a or st.entity_id.endswith("_active_tray"):
+            continue
+        if st.state in ("unavailable", "unknown") or a.get("empty") is True:
+            continue
+        uuid = str(a.get("tray_uuid") or "")
+        if not uuid.replace("0", "") or not a.get("filament_id"):
+            continue
+        remain = a.get("remain")
+        weight = a.get("remaining_weight_g")
+        known = a.get("remain_enabled") is True and isinstance(remain, (int, float)) and remain >= 0
+        slots.append({
+            "uuid": uuid,
+            "fid": a.get("filament_id"),
+            "type": str(a.get("name") or "").removeprefix("Bambu "),
+            "hex": a.get("color"),
+            "color": a.get("color_name"),
+            "g": round(weight) if known and isinstance(weight, (int, float)) else None,
+        })
+    return slots
+
+
+class FilamentStock:
+    """The stock list: stored in .storage/filament_stock, changed only through run()."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.store: Store[dict[str, Any]] = Store(hass, 1, DOMAIN)
+        self.data: dict[str, Any] = {"spools": [], "started": False, "written_off": []}
+        self.last_unexpected: dict | None = None
+        self._listeners: list[Callable[[], None]] = []
+
+    async def async_load(self) -> None:
+        stored = await self.store.async_load()
+        if stored:
+            self.data.update({k: stored[k] for k in ("spools", "started", "written_off") if k in stored})
+
+    @callback
+    def add_listener(self, cb: Callable[[], None]) -> Callable[[], None]:
+        self._listeners.append(cb)
+        return lambda: self._listeners.remove(cb)
+
+    async def run(self, action: dict) -> None:
+        now = dt_util.now()
+        out = step(
+            self.data["spools"], ams_slots(self.hass), action, now.strftime("%Y-%m-%d"),
+            str(int(now.timestamp() * 1000)), self.data["started"], self.data["written_off"],
+        )
+        unexpected = out.pop("unexpected")
+        changed = out != self.data
+        if changed:
+            self.data = out
+            self.store.async_delay_save(lambda: self.data, 1)
+        for u in unexpected:
+            self.last_unexpected = {**u, "time": now.isoformat()}
+            await self._report(u)
+        if changed or unexpected:
+            for cb in list(self._listeners):
+                cb()
+
+    async def _report(self, u: dict) -> None:
+        """A spool showed up that wasn't in stock as sealed: event + notification."""
+        self.hass.bus.async_fire(EVENT_UNEXPECTED, u)
+        title = "Filament not in stock"
+        message = f"{u['type']} {u['color']} wasn't in stock as sealed and was added as open."
+        target = (self.entry.options.get(CONF_NOTIFY) or "").strip()
+        if not target:
+            persistent_notification.async_create(self.hass, message, title, f"{DOMAIN}_{u['uuid']}")
+            return
+        domain, _, service = target.partition(".")
+        try:
+            await self.hass.services.async_call(domain, service, {"title": title, "message": message})
+        except Exception:  # noqa: BLE001 - a broken notify target must not stop the sync
+            _LOGGER.exception("Could not send the filament notification via %s", target)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Serve and load the card, register the actions."""
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(URL_BASE, str(Path(__file__).parent / "www"), True)]
+    )
+    add_extra_js_url(hass, f"{URL_BASE}/{CARD}?v={VERSION}")
+
+    async def handle(call: ServiceCall) -> None:
+        entries = [e for e in hass.config_entries.async_entries(DOMAIN) if e.state is ConfigEntryState.LOADED]
+        if not entries:
+            raise ServiceValidationError("Filament stock is not set up")
+        await entries[0].runtime_data.run({"action": ACTIONS[call.service], **call.data})
+
+    for name, schema in SERVICES.items():
+        hass.services.async_register(DOMAIN, name, handle, schema)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    stock = FilamentStock(hass, entry)
+    await stock.async_load()
+    entry.runtime_data = stock
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    async def sync(_now: Any = None) -> None:
+        await stock.run({"action": "sync"})
+
+    async def at_start(_hass: HomeAssistant) -> None:
+        await sync()
+
+    entry.async_on_unload(async_track_time_interval(hass, sync, timedelta(seconds=SYNC_SECONDS)))
+    entry.async_on_unload(async_at_started(hass, at_start))
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    await entry.runtime_data.store.async_save(entry.runtime_data.data)
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Removing the integration also removes the stored list."""
+    await Store(hass, 1, DOMAIN).async_remove()

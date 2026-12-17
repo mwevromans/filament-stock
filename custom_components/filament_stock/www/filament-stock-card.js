@@ -5,6 +5,40 @@ export const normHex = (hex) => {
   return /^[0-9A-F]{6}([0-9A-F]{2})?$/.test(h) ? "#" + h.slice(0, 6) : "#000000";
 };
 
+// Texts per language. The card follows the language of the HA user (nl or en).
+export const TEXTS = {
+  en: {
+    sealed: "sealed", open: "open", ordered: "ordered", spools: "spools", onWay: "on the way",
+    addSpools: "Add spools", notAvailable: "Filament stock not available",
+    empty: "No spools in stock. Tap + to add some.",
+    compactNote: "s = sealed, o = open. Tap a colour to see the single spools.", sealedLetter: "s", openLetter: "o",
+    onTheWay: "On the way", allArrived: "All arrived", arrived: "Arrived",
+    arrivedAria: (n) => `One ${n} arrived`, unorderAria: (n) => `Remove one ordered ${n}`,
+    inStockSince: "in stock since", openSince: "open since", sealed1kg: "Sealed · 1 kg", openW: "Open · ",
+    sure: "Sure?", finished: "Empty", close: "Close", removeSealed: "Remove one sealed spool", inAms: "in",
+    more: "more…", noCatalog: "Colour catalog not loaded", noColors: "No colours for this type in the catalog",
+    added: (n, kind) => `${n} ${kind} spool${n > 1 ? "s" : ""} added`, tapHint: "Tap a colour: one tap is one spool",
+    inStock: "In stock", orderedChip: "Ordered", done: "Done",
+    errFinished: "Writing off failed", errRemove: "Removing failed", errArrived: "Marking as arrived failed", errAdd: "Adding failed",
+  },
+  nl: {
+    sealed: "dicht", open: "open", ordered: "besteld", spools: "spoelen", onWay: "onderweg",
+    addSpools: "Spoelen toevoegen", notAvailable: "Filamentvoorraad niet beschikbaar",
+    empty: "Geen spoelen op voorraad. Tik op + om er toe te voegen.",
+    compactNote: "d = dicht, o = open. Tik op een kleur voor de losse spoelen.", sealedLetter: "d", openLetter: "o",
+    onTheWay: "Onderweg", allArrived: "Alles binnen", arrived: "Binnen",
+    arrivedAria: (n) => `Eén ${n} binnen`, unorderAria: (n) => `Eén bestelde ${n} eraf`,
+    inStockSince: "op voorraad sinds", openSince: "open sinds", sealed1kg: "Dicht · 1 kg", openW: "Open · ",
+    sure: "Zeker?", finished: "Op", close: "Sluiten", removeSealed: "Eén dichte spoel eraf", inAms: "in",
+    more: "meer…", noCatalog: "Kleurencatalogus niet geladen", noColors: "Geen kleuren voor dit type in de catalogus",
+    added: (n, kind) => `${n} ${kind === "ordered" ? "bestelde" : "dichte"} spoel${n > 1 ? "en" : ""} erbij`,
+    tapHint: "Tik op een kleur: één tik is één spoel",
+    inStock: "Op voorraad", orderedChip: "Besteld", done: "Klaar",
+    errFinished: "Afschrijven mislukt", errRemove: "Eraf halen mislukt", errArrived: "Binnen zetten mislukt", errAdd: "Toevoegen mislukt",
+  },
+};
+export const texts = (lang) => (String(lang || "").startsWith("nl") ? TEXTS.nl : TEXTS.en);
+
 export const colorName = (catalog, fid, hex, fallback) => {
   const h = normHex(hex);
   const hits = catalog.filter((c) => c.fid === fid && normHex(c.hex) === h);
@@ -75,24 +109,25 @@ export const split = (spools) => ({
 export const byWeight = (groups) =>
   groups.flatMap((g) => g.colors).sort((a, b) => b.totalG - a.totalG);
 
-export const counts = (k) =>
-  [k.sealed ? `${k.sealed} sealed` : "", k.open ? `${k.open} open` : ""].filter(Boolean).join(" · ");
+export const counts = (k, t = TEXTS.en) =>
+  [k.sealed ? `${k.sealed} ${t.sealed}` : "", k.open ? `${k.open} ${t.open}` : ""].filter(Boolean).join(" · ");
 
-export const weight = (g) => {
+export const weight = (g, t = TEXTS.en) => {
   if (g < 1000) return `${Math.round(g)} g`;
-  return `${Math.round(g / 100) / 10} kg`;
+  const kg = String(Math.round(g / 100) / 10);
+  return `${t === TEXTS.nl ? kg.replace(".", ",") : kg} kg`;
 };
 
 // ---------------------------------------------------------------------------
 // The card itself. Everything below only runs in the browser.
 
-const VERSION = 1;
+const VERSION = "1.0.0";
 const VIEWS = ["tiles", "shelf", "list"];
 
 let catalogPromise = null;
 const loadCatalog = () => {
   if (!catalogPromise) {
-    catalogPromise = fetch(`/local/filament-colors.json?v=${VERSION}`)
+    catalogPromise = fetch(new URL(`filament-colors.json?v=${VERSION}`, import.meta.url))
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((list) => ({ list, ok: true }))
       .catch(() => ({ list: [], ok: false }));
@@ -290,28 +325,31 @@ class FilamentStockCard extends Base {
     if (!this._config || !this._hass) return;
     const spools = this._spools();
     let body;
+    this._t = texts((this._hass.locale && this._hass.locale.language) || this._hass.language);
+    const t = this._t;
     if (!spools) {
       this._groups = [];
-      body = `<div class="ch"><b>${esc(this._config.title)}</b></div><div class="msg">Filament stock not available</div>`;
+      body = `<div class="ch"><b>${esc(this._config.title)}</b></div><div class="msg">${t.notAvailable}</div>`;
     } else {
       const { stock, ordered } = split(spools);
       this._groups = group(stock, this._catalog, this._ams);
       this._ordered = byWeight(group(ordered, this._catalog, new Map()));
       body = this._header(stock, ordered.length) + (this._adding ? this._addPanel() : this._overview() + this._onTheWay());
     }
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>${body}</ha-card>`;
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card lang="${t === TEXTS.nl ? "nl" : "en"}">${body}</ha-card>`;
   }
 
   _header(spools, ordered) {
     const sealed = spools.filter((s) => s.status === "sealed").length;
     const total = spools.reduce((n, s) => n + (s.status === "sealed" ? 1000 : Number(s.g) || 0), 0);
-    const onWay = ordered ? ` · ${ordered} on the way` : "";
-    return `<div class="ch"><div><b>${esc(this._config.title)}</b><br><span>${spools.length} spools · ${sealed} sealed · ${weight(total)}${onWay}</span></div>
-<button class="plus" data-act="plus" aria-label="Add spools" aria-pressed="${this._adding}">${this._adding ? "×" : "+"}</button></div>`;
+    const t = this._t;
+    const onWay = ordered ? ` · ${ordered} ${t.onWay}` : "";
+    return `<div class="ch"><div><b>${esc(this._config.title)}</b><br><span>${spools.length} ${t.spools} · ${sealed} ${t.sealed} · ${weight(total, t)}${onWay}</span></div>
+<button class="plus" data-act="plus" aria-label="${t.addSpools}" aria-pressed="${this._adding}">${this._adding ? "×" : "+"}</button></div>`;
   }
 
   _overview() {
-    if (!this._groups.length) return `<div class="empty">No spools in stock. Tap + to add some.</div>`;
+    if (!this._groups.length) return `<div class="empty">${this._t.empty}</div>`;
     const { view, compact } = this._config;
     if (view === "list") return byWeight(this._groups).map((k) => this._listRow(k)).join("");
     if (view === "shelf") {
@@ -323,7 +361,7 @@ class FilamentStockCard extends Base {
       const all = byWeight(this._groups);
       const open = all.find((k) => this._key(k) === this._open);
       return `<div class="ctiles">${all.map((k) => this._tile(k, true)).join("")}</div>${open ? this._detail(open) : ""}
-<div class="note">s = sealed, o = open. Tap a colour to see the single spools.</div>`;
+<div class="note">${this._t.compactNote}</div>`;
     }
     return this._groups
       .map((g) => {
@@ -336,16 +374,17 @@ class FilamentStockCard extends Base {
   // Ordered spools: one row per colour with Arrived and −, and All arrived at the top.
   _onTheWay() {
     if (!this._ordered.length) return "";
+    const t = this._t;
     const rows = this._ordered
       .map((k) => {
         const first = k.spools[0];
         const last = k.spools[k.spools.length - 1];
-        return `<div class="ow">${spool(k.hex, 26, 1, k.cols)}<div class="n">${esc(k.name)}<small>${esc(k.type)} · ${k.ordered} ordered</small></div>
-<button class="btn" data-act="arrived" data-id="${esc(first.id)}" aria-label="One ${esc(k.name)} arrived">Arrived</button>
-<button class="btn" data-act="unorder" data-id="${esc(last.id)}" aria-label="Remove one ordered ${esc(k.name)}">−</button></div>`;
+        return `<div class="ow">${spool(k.hex, 26, 1, k.cols)}<div class="n">${esc(k.name)}<small>${esc(k.type)} · ${k.ordered} ${t.ordered}</small></div>
+<button class="btn" data-act="arrived" data-id="${esc(first.id)}" aria-label="${esc(t.arrivedAria(k.name))}">${t.arrived}</button>
+<button class="btn" data-act="unorder" data-id="${esc(last.id)}" aria-label="${esc(t.unorderAria(k.name))}">−</button></div>`;
       })
       .join("");
-    return `<div class="onway"><div class="thr"><div class="th">On the way</div><button class="btn" data-act="allarrived">All arrived</button></div>${rows}${!this._open && this._error ? `<div class="err">${esc(this._error)}</div>` : ""}</div>`;
+    return `<div class="onway"><div class="thr"><div class="th">${t.onTheWay}</div><button class="btn" data-act="allarrived">${t.allArrived}</button></div>${rows}${!this._open && this._error ? `<div class="err">${esc(this._error)}</div>` : ""}</div>`;
   }
 
   _key(k) {
@@ -360,9 +399,10 @@ class FilamentStockCard extends Base {
   _tile(k, compact) {
     const active = this._key(k) === this._open ? " active" : "";
     const badge = k.inAms ? `<span class="badge">${esc(amsLabel(k.ams))}</span>` : "";
+    const t = this._t;
     const line = compact
-      ? `${k.sealed ? k.sealed + "s " : ""}${k.open ? k.open + "o" : ""}`
-      : `${counts(k)}<br>${k.open ? weight(k.openG) : k.sealed + " × 1 kg"}`;
+      ? `${k.sealed ? k.sealed + t.sealedLetter + " " : ""}${k.open ? k.open + t.openLetter : ""}`
+      : `${counts(k, t)}<br>${k.open ? weight(k.openG, t) : k.sealed + " × 1 kg"}`;
     return `<div class="tile${active}" ${this._btnAttr(k)}>${badge}${spool(k.hex, compact ? 34 : 44, 1, k.cols)}<div class="n">${esc(k.name)}</div><div class="c">${line}</div></div>`;
   }
 
@@ -373,39 +413,41 @@ class FilamentStockCard extends Base {
       .map((s) => {
         const sealed = s.status === "sealed";
         const ams = this._ams.has(s.uuid);
-        const tip = (sealed ? "sealed" : weight(s.g)) + (ams ? " · in " + amsLabel([this._ams.get(s.uuid)]) : "");
+        const tip = (sealed ? this._t.sealed : weight(s.g, this._t)) + (ams ? ` · ${this._t.inAms} ` + amsLabel([this._ams.get(s.uuid)]) : "");
         return `<span title="${esc(tip)}"${ams ? ' class="ams"' : ""}>${spool(k.hex, 26, sealed ? 1 : s.g / 1000, k.cols)}</span>`;
       })
       .join("");
     const badge = k.inAms ? ` <span class="badge inline">${esc(amsLabel(k.ams))}</span>` : "";
-    return `<div class="sr${active ? " active" : ""}" ${this._btnAttr(k)}><div class="n">${esc(k.name)}${badge}<small>${counts(k)}</small></div><div class="sp">${rings}</div><div class="g">${weight(k.totalG)}</div></div>${active ? this._detail(k) : ""}`;
+    return `<div class="sr${active ? " active" : ""}" ${this._btnAttr(k)}><div class="n">${esc(k.name)}${badge}<small>${counts(k, this._t)}</small></div><div class="sp">${rings}</div><div class="g">${weight(k.totalG, this._t)}</div></div>${active ? this._detail(k) : ""}`;
   }
 
   _listRow(k) {
     const active = this._key(k) === this._open;
     const badge = k.inAms ? ` <span class="badge inline">${esc(amsLabel(k.ams))}</span>` : "";
-    return `<div class="lr${active ? " active" : ""}" ${this._btnAttr(k)}>${spool(k.hex, 30, 1, k.cols)}<div class="n">${esc(k.name)}${badge}<small>${esc(k.type)} · ${counts(k)}</small><div class="bar"><i style="width:${Math.min(100, k.totalG / 30)}%"></i></div></div><div class="g">${weight(k.totalG)}</div></div>${active ? this._detail(k) : ""}`;
+    return `<div class="lr${active ? " active" : ""}" ${this._btnAttr(k)}>${spool(k.hex, 30, 1, k.cols)}<div class="n">${esc(k.name)}${badge}<small>${esc(k.type)} · ${counts(k, this._t)}</small><div class="bar"><i style="width:${Math.min(100, k.totalG / 30)}%"></i></div></div><div class="g">${weight(k.totalG, this._t)}</div></div>${active ? this._detail(k) : ""}`;
   }
 
   _detail(k) {
+    const t = this._t;
     const sp = [...k.spools].sort((a, b) => (a.status === "sealed") - (b.status === "sealed") || b.g - a.g);
     const rows = sp
       .map((s) => {
         const sealed = s.status === "sealed";
         const ams = this._ams.has(s.uuid) ? ` <span class="badge inline">${esc(amsLabel([this._ams.get(s.uuid)]))}</span>` : "";
-        const since = s.since ? `<small>${sealed ? "in stock" : "open"} since ${esc(s.since)}</small>` : "";
+        const since = s.since ? `<small>${sealed ? t.inStockSince : t.openSince} ${esc(t === TEXTS.nl ? s.since.split("-").reverse().join("-") : s.since)}</small>` : "";
         const btn = sealed
-          ? `<button class="btn" data-act="remove" data-fid="${esc(k.fid)}" data-hex="${esc(k.hex)}" aria-label="Remove one sealed spool">−</button>`
+          ? `<button class="btn" data-act="remove" data-fid="${esc(k.fid)}" data-hex="${esc(k.hex)}" aria-label="${t.removeSealed}">−</button>`
           : this._sure === s.id
-            ? `<button class="btn sure" data-act="finished" data-id="${esc(s.id)}">Sure?</button>`
-            : `<button class="btn" data-act="sure" data-id="${esc(s.id)}">Empty</button>`;
-        return `<div class="dr">${spool(k.hex, 26, sealed ? 1 : s.g / 1000, k.cols)}<div class="t">${sealed ? "Sealed · 1 kg" : "Open · " + weight(s.g)}${ams}${since}</div>${btn}</div>`;
+            ? `<button class="btn sure" data-act="finished" data-id="${esc(s.id)}">${t.sure}</button>`
+            : `<button class="btn" data-act="sure" data-id="${esc(s.id)}">${t.finished}</button>`;
+        return `<div class="dr">${spool(k.hex, 26, sealed ? 1 : s.g / 1000, k.cols)}<div class="t">${sealed ? t.sealed1kg : t.openW + weight(s.g, t)}${ams}${since}</div>${btn}</div>`;
       })
       .join("");
-    return `<div class="detail"><div class="dh"><span>${esc(k.name)} <small>${esc(k.type)}</small></span><button class="close" data-act="close" aria-label="Close">×</button></div>${rows}${this._error ? `<div class="err">${esc(this._error)}</div>` : ""}</div>`;
+    return `<div class="detail"><div class="dh"><span>${esc(k.name)} <small>${esc(k.type)}</small></span><button class="close" data-act="close" aria-label="${t.close}">×</button></div>${rows}${this._error ? `<div class="err">${esc(this._error)}</div>` : ""}</div>`;
   }
 
   _addPanel() {
+    const t = this._t;
     const own = this._groups.map((g) => g.type);
     const all = [...new Set(this._catalog.map((c) => c.type))].sort((a, b) => a.localeCompare(b, "en"));
     const rest = all.filter((t) => !own.includes(t));
@@ -413,9 +455,9 @@ class FilamentStockCard extends Base {
     if (!this._addType) this._addType = types[0] || null;
     const visible = this._more || !own.length ? [...own, ...rest] : own;
     const chip = (t) => `<button class="chipb" data-act="type" data-t="${esc(t)}" aria-pressed="${t === this._addType}">${esc(t)}</button>`;
-    const more = own.length && rest.length && !this._more ? `<button class="chipb" data-act="more">more…</button>` : "";
+    const more = own.length && rest.length && !this._more ? `<button class="chipb" data-act="more">${t.more}</button>` : "";
     let grid;
-    if (!this._catalogOk) grid = `<div class="msg">Colour catalog not loaded</div>`;
+    if (!this._catalogOk) grid = `<div class="msg">${t.noCatalog}</div>`;
     else {
       const colors = this._catalog.filter((c) => c.type === this._addType);
       grid = colors.length
@@ -425,20 +467,20 @@ class FilamentStockCard extends Base {
               return `<button class="sw" data-act="add" data-i="${this._catalog.indexOf(c)}">${n ? `<em>+${n}</em>` : ""}${spool(c.hex, 40, 1, c.cols)}<span>${esc(c.name)}</span></button>`;
             })
             .join("")}</div>`
-        : `<div class="msg">No colours for this type in the catalog</div>`;
+        : `<div class="msg">${t.noColors}</div>`;
     }
     const tot = Object.values(this._added).reduce((a, b) => a + b, 0);
     const kind = this._addStatus === "ordered" ? "ordered" : "sealed";
-    const foot = tot ? `${tot} ${kind} spool${tot > 1 ? "s" : ""} added` : "Tap a colour: one tap is one spool";
+    const foot = tot ? t.added(tot, kind) : t.tapHint;
     const statusChip = (w, text) => `<button class="chipb" data-act="status" data-s="${w}" aria-pressed="${this._addStatus === w}">${text}</button>`;
-    return `<div class="th">Add spools</div><div class="chips">${statusChip("sealed", "In stock")}${statusChip("ordered", "Ordered")}</div><div class="chips">${visible.map(chip).join("")}${more}</div>${grid}
-<div class="foot"><span>${this._error ? `<span class="err">${esc(this._error)}</span>` : foot}</span><button class="done" data-act="done">Done</button></div>`;
+    return `<div class="th">${t.addSpools}</div><div class="chips">${statusChip("sealed", t.inStock)}${statusChip("ordered", t.orderedChip)}</div><div class="chips">${visible.map(chip).join("")}${more}</div>${grid}
+<div class="foot"><span>${this._error ? `<span class="err">${esc(this._error)}</span>` : foot}</span><button class="done" data-act="done">${t.done}</button></div>`;
   }
 
-  // Call a script; only update the counter on success, otherwise show a message.
-  _call(script, data, message, ok) {
+  // Call a filament_stock action; only update the counter on success, otherwise show a message.
+  _call(service, data, message, ok) {
     Promise.resolve()
-      .then(() => this._hass.callService("script", script, data))
+      .then(() => this._hass.callService("filament_stock", service, data))
       .then(() => {
         if (ok) {
           ok();
@@ -476,15 +518,15 @@ class FilamentStockCard extends Base {
         this._render();
       }, 4000);
     } else if (act === "finished") {
-      this._call("filament_finished", { id: d.id }, "Writing off failed");
+      this._call("finished", { id: d.id }, this._t.errFinished);
     } else if (act === "remove") {
-      this._call("filament_remove_sealed", { fid: d.fid, hex: d.hex }, "Removing failed");
+      this._call("remove_sealed", { fid: d.fid, hex: d.hex }, this._t.errRemove);
     } else if (act === "arrived") {
-      this._call("filament_arrived", { id: d.id }, "Marking as arrived failed");
+      this._call("arrived", { id: d.id }, this._t.errArrived);
     } else if (act === "allarrived") {
-      this._call("filament_arrived", {}, "Marking as arrived failed");
+      this._call("arrived", {}, this._t.errArrived);
     } else if (act === "unorder") {
-      this._call("filament_finished", { id: d.id }, "Removing failed");
+      this._call("finished", { id: d.id }, this._t.errRemove);
     } else if (act === "status") {
       this._addStatus = d.s === "ordered" ? "ordered" : "sealed";
       this._added = {};
@@ -495,7 +537,7 @@ class FilamentStockCard extends Base {
     } else if (act === "add") {
       const c = this._catalog[Number(d.i)];
       const key = c.code;
-      this._call("filament_add", { fid: c.fid, type: c.type, hex: normHex(c.hex), color: c.name, count: 1, status: this._addStatus }, "Adding failed", () => {
+      this._call("add", { fid: c.fid, type: c.type, hex: normHex(c.hex), color: c.name, count: 1, status: this._addStatus }, this._t.errAdd, () => {
         this._added[key] = (this._added[key] || 0) + 1;
       });
     }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 // @ts-expect-error plain JS module
-import { group, colorName, amsUuids, amsLabel, counts, weight, byWeight, normHex, split } from "../www/filament-stock-card.js";
+import { group, colorName, amsUuids, amsLabel, counts, weight, byWeight, normHex, split } from "../custom_components/filament_stock/www/filament-stock-card.js";
 
 const cat = [{ fid: "GFA00", type: "PLA", hex: "#000000", cols: ["#000000"], name: "Black", code: "10101" }];
 const sp = (o: any) => ({ id: "x", fid: "GFA00", type: "PLA", hex: "#000000", color: "Black", status: "sealed", uuid: "", g: 1000, since: "", ...o });
@@ -103,5 +103,20 @@ describe("filament card", () => {
     expect(normHex("")).toBe("#000000");
     expect(normHex(undefined)).toBe("#000000");
     expect(normHex("00ae42")).toBe("#00AE42");
+  });
+});
+
+describe("card texts", () => {
+  it("follows the language: Dutch for nl, English otherwise", async () => {
+    // @ts-expect-error plain JS module
+    const { texts, TEXTS, counts, weight } = await import("../custom_components/filament_stock/www/filament-stock-card.js");
+    expect(texts("nl")).toBe(TEXTS.nl);
+    expect(texts("nl-BE")).toBe(TEXTS.nl);
+    expect(texts("de")).toBe(TEXTS.en);
+    expect(texts(undefined)).toBe(TEXTS.en);
+    expect(counts({ sealed: 2, open: 1 }, TEXTS.nl)).toBe("2 dicht · 1 open");
+    expect(weight(1600, TEXTS.nl)).toBe("1,6 kg");
+    expect(weight(1600)).toBe("1.6 kg");
+    expect(Object.keys(TEXTS.nl).sort()).toEqual(Object.keys(TEXTS.en).sort());
   });
 });
