@@ -1,8 +1,10 @@
 """Filament stock: all list logic, without Home Assistant imports (testable on its own).
 
 A spool: {id, fid, type, hex, color, status, uuid, g, since}
-  status: sealed, open or ordered (not delivered yet: sync never opens it)
-A slot (from the AMS): {uuid, fid, type, hex, color, g}; g None = AMS doesn't know the weight.
+  status: sealed, open or ordered (not delivered yet)
+A slot (from the AMS): {uuid, fid, type, hex, color, g, entity}; g None = AMS doesn't know
+  the weight; entity = the tray sensor it was read from.
+A written-off entry: {uuid, slot}; slot = the tray sensor it sat in when written off (or None).
 
 step() takes the current state and one action and returns the new state.
 """
@@ -21,6 +23,30 @@ def norm_hex(h: Any) -> str:
     return ("#" + str(h).replace("#", "")[:6]).upper()
 
 
+def _off_entries(written_off: list) -> list[dict]:
+    """Older versions stored plain uuids; now {uuid, slot}."""
+    out = []
+    for e in written_off or []:
+        out.append({"uuid": e, "slot": None} if isinstance(e, str) else {"uuid": e["uuid"], "slot": e.get("slot")})
+    return out
+
+
+def _new_spool(seed_id: str, src: dict, status: str, g: int, today: str) -> dict:
+    return {
+        "id": seed_id, "fid": src["fid"], "type": src["type"], "hex": norm_hex(src["hex"]),
+        "color": src["color"], "status": status, "uuid": src.get("uuid"), "g": g, "since": today,
+    }
+
+
+def _oldest(lst: list[dict], status: str, fid: str, hx: str) -> int:
+    """Index of the oldest spool with this status, filament and colour; -1 if none."""
+    best = -1
+    for i, s in enumerate(lst):
+        if s["status"] == status and s["fid"] == fid and s["hex"] == hx and (best < 0 or s["since"] < lst[best]["since"]):
+            best = i
+    return best
+
+
 def step(
     spools: list[dict],
     slots: list[dict],
@@ -28,22 +54,26 @@ def step(
     today: str,
     seed: str,
     started: bool,
-    written_off: list[str],
+    written_off: list,
     write_off_g: int = WRITE_OFF_G,
+    available: set[str] | None = None,
 ) -> dict:
     """Run one action. Returns {spools, unexpected, started, written_off}.
 
     - started: False until the first sync that sees AMS slots. That first sync
       adopts the spools in the AMS as open, silently; otherwise every spool
       already loaded would be reported as unexpected.
-    - written_off: uuids of written-off spools (last 50). While such a spool is
-      still in the AMS, sync skips that slot; otherwise it would open a sealed
-      spool every minute. Once the uuid leaves the slots it is dropped: put
-      back, it counts as new. No slots (printer off) = nothing changes.
+    - written_off: spools written off, so a spool that's still in the AMS isn't
+      picked up again. An entry is dropped once its tray sensor is available and
+      holds something else; while that tray (or its whole AMS) is unavailable it
+      stays. Entries without a known tray are dropped once the uuid is gone from
+      all slots. No slots at all (printer off) = nothing changes.
+    - available: tray sensors that are available right now (also empty ones).
     """
     lst = [dict(s, hex=norm_hex(s.get("hex"))) for s in spools]
-    off = list(written_off or [])
+    off = _off_entries(written_off)
     unexpected: list[dict] = []
+    slot_of = {sl["uuid"]: sl.get("entity") for sl in slots}
     base = len(spools)
     n = 0
 
@@ -53,6 +83,10 @@ def step(
         n += 1
         return i
 
+    def write_off(uuid: str | None) -> None:
+        if uuid and uuid not in [e["uuid"] for e in off]:
+            off.append({"uuid": uuid, "slot": slot_of.get(uuid)})
+
     a = action.get("action")
 
     if a == "sync" and not started and slots:
@@ -61,24 +95,24 @@ def step(
         for sl in slots:
             if sl["uuid"] in known:
                 continue
-            lst.append({
-                "id": new_id(), "fid": sl["fid"], "type": sl["type"], "hex": norm_hex(sl["hex"]),
-                "color": sl["color"], "status": "open", "uuid": sl["uuid"],
-                "g": sl["g"] if sl["g"] is not None else FULL_G, "since": today,
-            })
+            lst.append(_new_spool(new_id(), sl, "open", sl["g"] if sl["g"] is not None else FULL_G, today))
             known.add(sl["uuid"])
         started = True
 
     elif a == "sync":
         if slots:
-            uuids = [sl["uuid"] for sl in slots]
-            off = [u for u in off if u in uuids]
+            here = set(slot_of)
+            avail = available if available is not None else {sl.get("entity") for sl in slots}
+            off = [
+                e for e in off
+                if e["uuid"] in here or (e["slot"] is not None and e["slot"] not in avail)
+            ]
+        off_uuids = {e["uuid"] for e in off}
         for sl in slots:
-            if sl["uuid"] in off:
+            if sl["uuid"] in off_uuids:
                 continue
             hx = norm_hex(sl["hex"])
-            known = [s for s in lst if s.get("uuid") == sl["uuid"]]
-            if known:
+            if any(s.get("uuid") == sl["uuid"] for s in lst):
                 # Known spool: weight only goes down. The AMS reports a used
                 # spool it has never tracked as full, and that would overwrite
                 # a manual correction.
@@ -87,34 +121,33 @@ def step(
                 continue
             if not started:
                 continue
+            if sl["g"] is not None and sl["g"] <= write_off_g:
+                # An unknown spool that is already empty: never open a sealed one for it.
+                write_off(sl["uuid"])
+                off_uuids.add(sl["uuid"])
+                continue
             g = sl["g"] if sl["g"] is not None else FULL_G
-            # New spool: open the oldest sealed spool of the same type and colour.
-            best = -1
-            for i, s in enumerate(lst):
-                if s["status"] == "sealed" and s["fid"] == sl["fid"] and s["hex"] == hx and (
-                    best < 0 or s["since"] < lst[best]["since"]
-                ):
-                    best = i
-            if best >= 0:
-                lst[best] = dict(lst[best], status="open", uuid=sl["uuid"], g=g, since=today)
+            # New spool: open the oldest sealed spool of the same type and colour;
+            # none sealed, then the oldest ordered one (it obviously arrived).
+            i = _oldest(lst, "sealed", sl["fid"], hx)
+            if i < 0:
+                i = _oldest(lst, "ordered", sl["fid"], hx)
+            if i >= 0:
+                lst[i] = dict(lst[i], status="open", uuid=sl["uuid"], g=g, since=today)
             else:
-                # No sealed spool of that colour: add it as open, and report it.
-                lst.append({
-                    "id": new_id(), "fid": sl["fid"], "type": sl["type"], "hex": hx, "color": sl["color"],
-                    "status": "open", "uuid": sl["uuid"], "g": g, "since": today,
-                })
+                # Not in stock at all: add it as open, and report it.
+                lst.append(_new_spool(new_id(), sl, "open", g, today))
                 unexpected.append({"uuid": sl["uuid"], "type": sl["type"], "color": sl["color"], "hex": hx})
 
     elif a == "add":
         status = "ordered" if action.get("status") == "ordered" else "sealed"
         for _ in range(int(action.get("count", 1) or 0)):
-            lst.append({
-                "id": new_id(), "fid": action["fid"], "type": action["type"], "hex": norm_hex(action["hex"]),
-                "color": action["color"], "status": status, "uuid": None, "g": FULL_G, "since": today,
-            })
+            lst.append(_new_spool(new_id(), {**action, "uuid": None}, status, FULL_G, today))
 
     elif a == "finished":
-        off += [s["uuid"] for s in lst if s["id"] == action["id"] and s.get("uuid")]
+        for s in lst:
+            if s["id"] == action["id"]:
+                write_off(s.get("uuid"))
         lst = [s for s in lst if s["id"] != action["id"]]
 
     elif a == "weight":
@@ -145,8 +178,7 @@ def step(
     kept = []
     for s in lst:
         if s["status"] == "open" and s["g"] <= write_off_g:
-            if s.get("uuid"):
-                off.append(s["uuid"])
+            write_off(s.get("uuid"))
         else:
             kept.append(s)
 

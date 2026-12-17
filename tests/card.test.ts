@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 // @ts-expect-error plain JS module
-import { group, colorName, amsUuids, amsLabel, counts, weight, byWeight, normHex, split } from "../custom_components/filament_stock/www/filament-stock-card.js";
+import { group, colorName, amsPlaces, amsLabel, counts, weight, byWeight, normHex, split } from "../custom_components/filament_stock/www/filament-stock-card.js";
 
 const cat = [{ fid: "GFA00", type: "PLA", hex: "#000000", cols: ["#000000"], name: "Black", code: "10101" }];
 const sp = (o: any) => ({ id: "x", fid: "GFA00", type: "PLA", hex: "#000000", color: "Black", status: "sealed", uuid: "", g: 1000, since: "", ...o });
@@ -43,24 +43,11 @@ describe("filament card", () => {
     expect(weight(1600)).toBe("1.6 kg");
     expect(weight(1000)).toBe("1 kg");
   });
-  it("amsUuids skips zero uuid", () => {
-    const s = amsUuids({
-      "sensor.a": { attributes: { tray_uuid: "0".repeat(32) } },
-      "sensor.b": { attributes: { tray_uuid: "ABC" } },
-      "sensor.c": { attributes: {} },
-    });
-    expect([...s.keys()]).toEqual(["ABC"]);
-  });
-  it("amsUuids names the AMS and slot, skips the active-tray copy", () => {
-    const s = amsUuids({
-      "sensor.p_ams_3p_tray_6": { attributes: { tray_uuid: "A", slot: 6, friendly_name: "X1C AMS 3P Tray 6" } },
-      "sensor.p_ams_2pro_tray_4": { attributes: { tray_uuid: "B", slot: 4, friendly_name: "X1C AMS 2 Pro Tray 4" } },
-      "sensor.p_active_tray": { attributes: { tray_uuid: "B", friendly_name: "X1C Active tray" } },
-      "sensor.x_ams_1_tray_2": { attributes: { tray_uuid: "C", slot: 2 } },
-    });
-    expect(s.get("A")).toEqual({ ams: "3P", slot: 6 });
-    expect(s.get("B")).toEqual({ ams: "2 Pro", slot: 4 });
-    expect(s.get("C")).toEqual({ ams: "1", slot: 2 });
+  it("amsPlaces reads the integration's ams attribute", () => {
+    const m = amsPlaces({ ams: { A: { ams: "3P", slot: 6 }, B: { ams: "2 Pro", slot: 4 } } });
+    expect(m.get("A")).toEqual({ ams: "3P", slot: 6 });
+    expect(m.get("B")).toEqual({ ams: "2 Pro", slot: 4 });
+    expect(amsPlaces(undefined).size).toBe(0);
   });
   it("amsLabel joins locations and sorts them", () => {
     expect(amsLabel([{ ams: "3P", slot: 6 }])).toBe("AMS 3P · 6");

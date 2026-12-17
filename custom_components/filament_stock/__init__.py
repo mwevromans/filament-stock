@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import re
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
@@ -18,6 +20,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.start import async_at_started
@@ -35,11 +38,12 @@ from .const import (
     EVENT_UNEXPECTED,
     SYNC_SECONDS,
     URL_BASE,
-    VERSION,
 )
-from .logic import step
+from .logic import norm_hex, step
 
 _LOGGER = logging.getLogger(__name__)
+# One version, from the manifest (also used to bust the card cache).
+VERSION: str = json.loads((Path(__file__).parent / "manifest.json").read_text())["version"]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
@@ -65,21 +69,49 @@ SERVICES = {
 ACTIONS = {"add": "add", "finished": "finished", "remove_sealed": "remove_sealed", "set_weight": "weight", "arrived": "arrived"}
 
 
-def ams_slots(hass: HomeAssistant) -> list[dict]:
-    """The AMS slots holding a Bambu spool, found by their tray_uuid attribute.
+def _ams_label(hass: HomeAssistant, entity_ids: list[str]) -> dict[str, str]:
+    """Tray sensor → AMS name for the card ("3P", "2 Pro"), from the device registry.
 
-    Skipped: unavailable/unknown, empty slots, slots without RFID (uuid of zeros)
-    and sensor.*_active_tray (a copy of the active slot).
+    The model ("AMS 3P") is enough unless two AMS units share a model; then the
+    device name is used. Without a device: the part after "AMS" in the friendly name.
     """
-    slots = []
+    ents, devs = er.async_get(hass), dr.async_get(hass)
+    device_of: dict[str, Any] = {}
+    for eid in entity_ids:
+        ent = ents.async_get(eid)
+        device_of[eid] = devs.async_get(ent.device_id) if ent and ent.device_id else None
+    models = [d.model for d in {d.id: d for d in device_of.values() if d}.values()]
+    labels = {}
+    for eid, d in device_of.items():
+        if d and d.model and models.count(d.model) == 1:
+            name = d.model
+        elif d:
+            name = d.name_by_user or d.name or ""
+        else:
+            st = hass.states.get(eid)
+            m = re.search(r"AMS (.+?) Tray \d+$", str(st.attributes.get("friendly_name", ""))) if st else None
+            name = m.group(1) if m else ""
+        labels[eid] = re.sub(r"^AMS\s*", "", name)
+    return labels
+
+
+def read_trays(hass: HomeAssistant) -> tuple[list[dict], set[str], dict[str, dict]]:
+    """The AMS trays, found by their tray_uuid attribute.
+
+    Returns (slots holding a Bambu spool, tray sensors that are available, where each uuid sits).
+    Not a slot: unavailable/unknown, empty, no RFID (uuid of zeros) and sensor.*_active_tray
+    (a copy of the active tray).
+    """
+    slots, available = [], set()
     for st in hass.states.async_all("sensor"):
         a = st.attributes
         if "tray_uuid" not in a or st.entity_id.endswith("_active_tray"):
             continue
-        if st.state in ("unavailable", "unknown") or a.get("empty") is True:
+        if st.state in ("unavailable", "unknown"):
             continue
+        available.add(st.entity_id)
         uuid = str(a.get("tray_uuid") or "")
-        if not uuid.replace("0", "") or not a.get("filament_id"):
+        if a.get("empty") is True or not uuid.replace("0", "") or not a.get("filament_id"):
             continue
         remain = a.get("remain")
         weight = a.get("remaining_weight_g")
@@ -91,8 +123,12 @@ def ams_slots(hass: HomeAssistant) -> list[dict]:
             "hex": a.get("color"),
             "color": a.get("color_name"),
             "g": round(weight) if known and isinstance(weight, (int, float)) else None,
+            "entity": st.entity_id,
+            "slot": a.get("slot"),
         })
-    return slots
+    labels = _ams_label(hass, [sl["entity"] for sl in slots])
+    where = {sl["uuid"]: {"ams": labels.get(sl["entity"], ""), "slot": sl["slot"]} for sl in slots}
+    return slots, available, where
 
 
 class FilamentStock:
@@ -104,7 +140,7 @@ class FilamentStock:
         self.store: Store[dict[str, Any]] = Store(hass, 1, DOMAIN)
         self.data: dict[str, Any] = {"spools": [], "started": False, "written_off": []}
         self.last_unexpected: dict | None = None
-        self.ams_uuids: frozenset[str] = frozenset()  # spools in an AMS at the last run
+        self.where: dict[str, dict] = {}  # uuid → {ams, slot} for spools in an AMS at the last run
         self._listeners: list[Callable[[], None]] = []
 
     async def async_load(self) -> None:
@@ -119,16 +155,16 @@ class FilamentStock:
 
     async def run(self, action: dict) -> None:
         now = dt_util.now()
-        slots = ams_slots(self.hass)
+        slots, available, where = read_trays(self.hass)
         out = step(
             self.data["spools"], slots, action, now.strftime("%Y-%m-%d"),
             str(int(now.timestamp() * 1000)), self.data["started"], self.data["written_off"],
             int(self.entry.options.get(CONF_WRITE_OFF_G, DEFAULT_WRITE_OFF_G)),
+            available,
         )
         unexpected = out.pop("unexpected")
-        ams = frozenset(sl["uuid"] for sl in slots)
-        changed = out != self.data or ams != self.ams_uuids
-        self.ams_uuids = ams
+        changed = out != self.data or where != self.where
+        self.where = where
         if out != self.data:
             self.data = out
             self.store.async_delay_save(lambda: self.data, 1)
@@ -142,7 +178,20 @@ class FilamentStock:
     @property
     def in_ams(self) -> int:
         """Spools in the list that sit in an AMS right now."""
-        return sum(1 for s in self.data["spools"] if s.get("uuid") in self.ams_uuids)
+        return sum(1 for s in self.data["spools"] if s.get("uuid") in self.where)
+
+    def check(self, action: dict) -> None:
+        """Refuse an action on a spool that isn't there, so the card can say so."""
+        spools = self.data["spools"]
+        a, sid = action["action"], action.get("id")
+        if a in ("finished", "weight") and not any(s["id"] == sid for s in spools):
+            raise ServiceValidationError(f"No spool with id {sid}")
+        if a == "arrived" and sid and not any(s["id"] == sid and s["status"] == "ordered" for s in spools):
+            raise ServiceValidationError(f"No ordered spool with id {sid}")
+        if a == "remove_sealed" and not any(
+            s["status"] == "sealed" and s["fid"] == action["fid"] and s["hex"] == norm_hex(action["hex"]) for s in spools
+        ):
+            raise ServiceValidationError("No sealed spool of that colour")
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -164,7 +213,7 @@ class FilamentStock:
         title = "Filament not in stock"
         message = f"{u['type']} {u['color']} wasn't in stock as sealed and was added as open."
         target = (self.entry.options.get(CONF_NOTIFY) or "").strip()
-        if not target:
+        if not target.startswith("notify."):
             persistent_notification.async_create(self.hass, message, title, f"{DOMAIN}_{u['uuid']}")
             return
         domain, _, service = target.partition(".")
@@ -185,7 +234,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         entries = [e for e in hass.config_entries.async_entries(DOMAIN) if e.state is ConfigEntryState.LOADED]
         if not entries:
             raise ServiceValidationError("Filament stock is not set up")
-        await entries[0].runtime_data.run({"action": ACTIONS[call.service], **call.data})
+        stock: FilamentStock = entries[0].runtime_data
+        action = {"action": ACTIONS[call.service], **call.data}
+        stock.check(action)
+        await stock.run(action)
 
     for name, schema in SERVICES.items():
         hass.services.async_register(DOMAIN, name, handle, schema)

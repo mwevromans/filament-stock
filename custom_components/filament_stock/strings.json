@@ -18,6 +18,9 @@
     },
     "abort": {
       "single_instance_allowed": "Filament stock is already set up."
+    },
+    "error": {
+      "not_notify": "Choose a notify action (it starts with notify.)."
     }
   },
   "options": {
@@ -36,6 +39,9 @@
         },
         "description": "Change how the stock notifies and writes off. Adding and removing spools is done in the Filament stock card on a dashboard."
       }
+    },
+    "error": {
+      "not_notify": "Choose a notify action (it starts with notify.)."
     }
   },
   "services": {

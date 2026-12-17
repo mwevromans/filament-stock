@@ -34,10 +34,16 @@ def _schema(hass: HomeAssistant, current: dict[str, Any]) -> vol.Schema:
     })
 
 
+def _errors(user_input: dict[str, Any]) -> dict[str, str]:
+    """Only notify actions: the field takes free text."""
+    target = (user_input.get(CONF_NOTIFY) or "").strip()
+    return {CONF_NOTIFY: "not_notify"} if target and not target.startswith("notify.") else {}
+
+
 def _options(user_input: dict[str, Any]) -> dict[str, Any]:
     return {
         CONF_NOTIFY_ENABLED: bool(user_input.get(CONF_NOTIFY_ENABLED, True)),
-        CONF_NOTIFY: user_input.get(CONF_NOTIFY, "") or "",
+        CONF_NOTIFY: (user_input.get(CONF_NOTIFY) or "").strip(),
         CONF_WRITE_OFF_G: int(user_input.get(CONF_WRITE_OFF_G, DEFAULT_WRITE_OFF_G)),
     }
 
@@ -46,9 +52,10 @@ class FilamentStockConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        if user_input is not None:
+        errors = _errors(user_input) if user_input is not None else {}
+        if user_input is not None and not errors:
             return self.async_create_entry(title="Filament stock", data={}, options=_options(user_input))
-        return self.async_show_form(step_id="user", data_schema=_schema(self.hass, {}))
+        return self.async_show_form(step_id="user", data_schema=_schema(self.hass, user_input or {}), errors=errors)
 
     @staticmethod
     @callback
@@ -58,6 +65,8 @@ class FilamentStockConfigFlow(ConfigFlow, domain=DOMAIN):
 
 class FilamentStockOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        if user_input is not None:
+        errors = _errors(user_input) if user_input is not None else {}
+        if user_input is not None and not errors:
             return self.async_create_entry(data=_options(user_input))
-        return self.async_show_form(step_id="init", data_schema=_schema(self.hass, dict(self.config_entry.options)))
+        current = user_input if user_input is not None else dict(self.config_entry.options)
+        return self.async_show_form(step_id="init", data_schema=_schema(self.hass, current), errors=errors)

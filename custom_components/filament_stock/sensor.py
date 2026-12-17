@@ -74,7 +74,7 @@ class FilamentStockSensor(_Base):
     _attr_icon = "mdi:printer-3d-nozzle"
     _attr_state_class = SensorStateClass.MEASUREMENT
     # The list is big and its history is useless: keep it out of the recorder.
-    _unrecorded_attributes = frozenset({"spools", "written_off", "last_unexpected"})
+    _unrecorded_attributes = frozenset({"spools", "written_off", "last_unexpected", "ams"})
 
     @property
     def native_value(self) -> int:
@@ -85,6 +85,8 @@ class FilamentStockSensor(_Base):
         return {
             "spools": self._stock.data["spools"],
             "written_off": self._stock.data["written_off"],
+            # Where each spool sits right now, for the card's AMS badge: {uuid: {ams, slot}}
+            "ams": self._stock.where,
             "last_unexpected": self._stock.last_unexpected,
         }
 

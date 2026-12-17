@@ -189,6 +189,12 @@ AMS tray sensors (ha-bambulab)          card (+, Empty, Arrived, …)
 - **The list is stored** in `.storage/filament_stock`, so it survives restarts and crashes. The big `spools` attribute is kept out of the recorder.
 - **The card** is served by the integration and loaded on every dashboard automatically.
 
+## Good to know
+
+- **Removing the integration deletes your list.** *Settings → Devices & services → Filament stock → Delete* also removes `.storage/filament_stock`. To reinstall or update, use the Marketplace (that only replaces the code, your stock stays). Home Assistant backups include the list.
+- **A spool from an order you didn't mark as arrived** opens the oldest *ordered* spool of that colour when there's no sealed one, so it isn't counted twice.
+- **An AMS that drops out for a while** doesn't make written-off spools come back: they stay remembered until their slot is seen holding something else.
+
 ## Troubleshooting
 
 **The card says "Custom element doesn't exist: filament-stock-card".**

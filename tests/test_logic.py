@@ -33,6 +33,10 @@ def ids(out):
     return [s["id"] for s in out["spools"]]
 
 
+def offs(out):
+    return [e["uuid"] for e in out["written_off"]]
+
+
 def by_id(out, i):
     return next(s for s in out["spools"] if s["id"] == i)
 
@@ -118,7 +122,7 @@ def test_weight_on_a_sealed_spool_opens_it():
 def test_weight_at_10_g_or_less_writes_the_spool_off():
     out = step(spools=[spool(id="a", uuid="U1", g=300)], action={"action": "weight", "id": "a", "g": 5})
     assert out["spools"] == []
-    assert out["written_off"] == ["U1"]
+    assert offs(out) == ["U1"]
 
 
 def test_no_remain_keeps_weight():
@@ -144,7 +148,7 @@ def test_written_off_spool_still_in_ams_is_not_re_detected():
         assert out["unexpected"] == []
         assert ids(out) == ["d1", "d2"]
         assert all(s["status"] == "sealed" and s["uuid"] is None for s in out["spools"])
-        assert out["written_off"] == ["U1"]
+        assert offs(out) == ["U1"]
         spools, written_off = out["spools"], out["written_off"]
 
 
@@ -152,12 +156,12 @@ def test_finished_on_a_spool_still_in_ams_does_not_open_a_sealed_one():
     fin = step(spools=[spool(id="a", uuid="U1", g=500), spool(id="d1", status="sealed")],
                action={"action": "finished", "id": "a"})
     assert ids(fin) == ["d1"]
-    assert fin["written_off"] == ["U1"]
+    assert offs(fin) == ["U1"]
     sync = step(spools=fin["spools"], written_off=fin["written_off"], slots=[slot(uuid="U1", g=480)],
                 action={"action": "sync"})
     assert sync["unexpected"] == []
     assert sync["spools"] == fin["spools"]
-    assert sync["written_off"] == ["U1"]
+    assert offs(sync) == ["U1"]
 
 
 def test_readd_after_finished():
@@ -167,7 +171,7 @@ def test_readd_after_finished():
     # One sync with only U2 in the slots: U1 leaves the written_off list.
     gone = step(spools=fin["spools"], written_off=fin["written_off"], action={"action": "sync"},
                 slots=[slot(uuid="U2", g=690)])
-    assert gone["written_off"] == []
+    assert offs(gone) == []
     back = step(spools=gone["spools"], written_off=gone["written_off"], action={"action": "sync"},
                 slots=[slot(uuid="U2", g=690), slot(uuid="U1", g=480)])
     assert len(back["spools"]) == 2
@@ -180,21 +184,21 @@ def test_printer_offline_keeps_written_off():
     slots = [slot(uuid="U1", g=8)]
     off = step(spools=[spool(id="a", uuid="U1", g=500), *sealed], slots=slots, action={"action": "sync"})
     assert off["spools"] == sealed
-    assert off["written_off"] == ["U1"]
+    assert offs(off) == ["U1"]
     out = step(spools=off["spools"], written_off=off["written_off"], slots=[], action={"action": "sync"})
-    assert out["written_off"] == ["U1"]
+    assert offs(out) == ["U1"]
     back = step(spools=out["spools"], written_off=out["written_off"], slots=slots, action={"action": "sync"})
     assert back["unexpected"] == []
     assert back["spools"] == sealed
-    assert back["written_off"] == ["U1"]
+    assert offs(back) == ["U1"]
 
 
 def test_written_off_keeps_the_last_50():
     old = [f"X{i}" for i in range(50)]
     out = step(spools=[spool(id="a", uuid="U1")], written_off=old, action={"action": "finished", "id": "a"})
     assert len(out["written_off"]) == 50
-    assert out["written_off"][0] == "X1"
-    assert out["written_off"][49] == "U1"
+    assert offs(out)[0] == "X1"
+    assert offs(out)[49] == "U1"
 
 
 def test_add_with_status_ordered_adds_ordered_spools():
@@ -207,13 +211,6 @@ def test_add_with_an_unknown_status_falls_back_to_sealed():
     out = step(action={"action": "add", "fid": "GFA01", "type": "PLA Matte", "hex": "#B15533", "color": "Terracotta",
                        "count": 1, "status": "open"})
     assert out["spools"][0]["status"] == "sealed"
-
-
-def test_sync_never_opens_an_ordered_spool():
-    out = step(spools=[spool(id="a", status="ordered", since="2026-12-01")], action={"action": "sync"},
-               slots=[slot(uuid="NEW1", g=990)])
-    assert has(by_id(out, "a"), status="ordered", uuid=None)
-    assert len(out["unexpected"]) == 1
 
 
 def test_arrived_with_id_turns_one_ordered_spool_into_sealed_dated_today():
@@ -248,4 +245,54 @@ def test_write_off_threshold_is_configurable():
     spools = [spool(id="a", uuid="U1", g=500), spool(id="b", uuid="U2", g=500)]
     out = step(spools=spools, action={"action": "sync"}, slots=[slot(uuid="U1", g=30), slot(uuid="U2", g=25)], write_off_g=25)
     assert ids(out) == ["a"]
-    assert out["written_off"] == ["U2"]
+    assert offs(out) == ["U2"]
+
+
+def test_written_off_entry_stays_while_its_ams_is_unavailable():
+    # U1 is written off in the 2 Pro. The 2 Pro drops out while the 3P stays online.
+    sealed = [spool(id="d1", status="sealed")]
+    off = step(spools=[spool(id="a", uuid="U1", g=500), spool(id="b", uuid="U2", g=700), *sealed], action={"action": "sync"},
+               slots=[slot(uuid="U1", g=8, entity="pro_1"), slot(uuid="U2", g=700, entity="p3_1")])
+    assert off["written_off"] == [{"uuid": "U1", "slot": "pro_1"}]
+    away = step(spools=off["spools"], written_off=off["written_off"], action={"action": "sync"},
+                slots=[slot(uuid="U2", g=700, entity="p3_1")], available={"p3_1"})
+    assert offs(away) == ["U1"]
+    back = step(spools=away["spools"], written_off=away["written_off"], action={"action": "sync"},
+                slots=[slot(uuid="U1", g=8, entity="pro_1"), slot(uuid="U2", g=700, entity="p3_1")],
+                available={"p3_1", "pro_1"})
+    assert by_id(back, "d1")["status"] == "sealed"
+    assert back["unexpected"] == []
+
+
+def test_written_off_entry_goes_once_its_tray_holds_something_else():
+    out = step(written_off=[{"uuid": "U1", "slot": "pro_1"}], action={"action": "sync"},
+               slots=[slot(uuid="U9", g=700, entity="p3_1")], available={"p3_1", "pro_1"})
+    assert offs(out) == []
+
+
+def test_unknown_spool_that_is_already_empty_never_opens_a_sealed_one():
+    out = step(spools=[spool(id="d1", status="sealed")], action={"action": "sync"},
+               slots=[slot(uuid="EMPTY", g=6, entity="p3_1")])
+    assert by_id(out, "d1")["status"] == "sealed"
+    assert out["unexpected"] == []
+    assert offs(out) == ["EMPTY"]
+
+
+def test_new_spool_without_sealed_opens_the_oldest_ordered_one():
+    spools = [spool(id="o1", status="ordered", since="2026-12-05"), spool(id="o2", status="ordered", since="2026-12-01")]
+    out = step(spools=spools, action={"action": "sync"}, slots=[slot(uuid="NEW1", g=1000)])
+    assert has(by_id(out, "o2"), status="open", uuid="NEW1", since=TODAY)
+    assert by_id(out, "o1")["status"] == "ordered"
+    assert out["unexpected"] == []
+
+
+def test_sealed_goes_before_ordered():
+    spools = [spool(id="o1", status="ordered", since="2026-11-01"), spool(id="d1", status="sealed", since="2026-12-01")]
+    out = step(spools=spools, action={"action": "sync"}, slots=[slot(uuid="NEW1", g=1000)])
+    assert by_id(out, "d1")["status"] == "open"
+    assert by_id(out, "o1")["status"] == "ordered"
+
+
+def test_old_plain_uuid_written_off_list_is_accepted():
+    out = step(written_off=["U1"], action={"action": "sync"}, slots=[slot(uuid="U1", g=5, entity="p3_1")])
+    assert out["written_off"] == [{"uuid": "U1", "slot": None}]

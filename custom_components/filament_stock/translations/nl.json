@@ -18,6 +18,9 @@
     },
     "abort": {
       "single_instance_allowed": "Filamentvoorraad is al ingesteld."
+    },
+    "error": {
+      "not_notify": "Kies een meldingsactie die begint met notify."
     }
   },
   "options": {
@@ -36,6 +39,9 @@
         },
         "description": "Pas aan hoe de voorraad meldt en afschrijft. Spoelen toevoegen en afboeken doe je in de kaart Filament stock op een dashboard."
       }
+    },
+    "error": {
+      "not_notify": "Kies een meldingsactie die begint met notify."
     }
   },
   "services": {

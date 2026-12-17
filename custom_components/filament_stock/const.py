@@ -1,7 +1,6 @@
 """Constants for Filament stock."""
 
 DOMAIN = "filament_stock"
-VERSION = "1.1.1"
 CONF_NOTIFY = "notify"
 CONF_NOTIFY_ENABLED = "notify_enabled"
 CONF_WRITE_OFF_G = "write_off_g"

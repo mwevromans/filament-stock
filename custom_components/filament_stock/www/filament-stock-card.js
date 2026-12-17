@@ -46,19 +46,8 @@ export const colorName = (catalog, fid, hex, fallback) => {
   return k ? k.name : fallback;
 };
 
-// uuid → {ams, slot}. The AMS name comes from the friendly_name ("… AMS 2 Pro Tray 4"),
-// otherwise from the entity_id ("…_ams_1_tray_2"). sensor.*_active_tray is a copy: skip it.
-export const amsUuids = (states) => {
-  const uuids = new Map();
-  for (const [id, s] of Object.entries(states || {})) {
-    const a = s && s.attributes;
-    const u = a && a.tray_uuid;
-    if (!u || u === "0".repeat(32) || /_active_tray$/.test(id)) continue;
-    const m = /AMS (.+?) Tray \d+$/i.exec(a.friendly_name || "") || /_ams_(.+?)_tray_\d+$/.exec(id);
-    uuids.set(u, { ams: m ? m[1] : "", slot: a.slot });
-  }
-  return uuids;
-};
+// uuid → {ams, slot}, from the sensor's "ams" attribute (the integration knows where each spool sits).
+export const amsPlaces = (attr) => new Map(Object.entries((attr && attr.ams) || {}));
 
 export const amsLabel = (places) =>
   places.length
@@ -121,7 +110,14 @@ export const weight = (g, t = TEXTS.en) => {
 // ---------------------------------------------------------------------------
 // The card itself. Everything below only runs in the browser.
 
-const VERSION = "1.1.1";
+// The integration loads this file as …?v=<version>; reuse that to bust the catalog cache.
+const VERSION = (() => {
+  try {
+    return new URL(import.meta.url).searchParams.get("v") || "";
+  } catch (e) {
+    return "";
+  }
+})();
 const VIEWS = ["tiles", "shelf", "list"];
 
 let catalogPromise = null;
@@ -300,12 +296,12 @@ class FilamentStockCard extends Base {
   set hass(h) {
     this._hass = h;
     if (!this._config) return;
+    // Only the stock sensor matters; HA calls this setter on every state change in the house.
     const st = h.states[this._config.entity];
-    const ams = amsUuids(h.states);
-    const key = [st ? st.state : "-", st ? st.last_updated : "-", [...ams].map(([u, p]) => u + p.ams + p.slot).sort().join(",")].join("|");
+    const key = st ? st.state + "|" + st.last_updated : "-";
     if (key === this._key0) return;
     this._key0 = key;
-    this._ams = ams;
+    this._ams = amsPlaces(st && st.attributes);
     this._render();
   }
 
