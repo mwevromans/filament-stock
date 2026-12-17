@@ -273,9 +273,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await stock.costs.async_load()
     entry.runtime_data = stock
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    # New settings: reload, so the print-cost entities come and go with the toggle.
+    # Print costs switched on or off: reload, so their entities come and go. Any other
+    # setting (prices, notify, write-off) is read live: just sync, no reload, no
+    # unavailable blip in the logbook.
+    costs_on = stock.costs is not None
+
     async def options_updated(_hass: HomeAssistant, _entry: ConfigEntry) -> None:
-        await hass.config_entries.async_reload(entry.entry_id)
+        if bool(_entry.options.get(CONF_COSTS_ENABLED)) != costs_on:
+            await hass.config_entries.async_reload(entry.entry_id)
+        else:
+            await stock.run({"action": "sync"})
 
     entry.async_on_unload(entry.add_update_listener(options_updated))
 
