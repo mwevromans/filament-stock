@@ -121,7 +121,7 @@ export const weight = (g, t = TEXTS.en) => {
 // ---------------------------------------------------------------------------
 // The card itself. Everything below only runs in the browser.
 
-const VERSION = "1.1.0";
+const VERSION = "1.1.1";
 const VIEWS = ["tiles", "shelf", "list"];
 
 let catalogPromise = null;
@@ -582,7 +582,7 @@ class FilamentStockCardEditor extends Base {
       this._form.addEventListener("value-changed", (e) => {
         const config = { ...e.detail.value };
         for (const k of ["language", "entity", "title"]) if (!config[k] || config[k] === "auto") delete config[k];
-        if (!config.compact) delete config.compact;
+        if (!config.compact || (config.view || "tiles") !== "tiles") delete config.compact;
         this._config = config;
         this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
       });
@@ -590,14 +590,15 @@ class FilamentStockCardEditor extends Base {
     }
     this._form.hass = this._hass;
     this._form.data = { view: "tiles", language: "auto", ...this._config };
+    // Compact only does something for tiles; entity stays a YAML-only option.
+    const tiles = (this._config.view || "tiles") === "tiles";
     this._form.schema = [
       { name: "view", selector: { select: { mode: "dropdown", options: VIEWS.map((v) => ({ value: v, label: l[v] })) } } },
       { name: "title", selector: { text: {} } },
-      { name: "compact", selector: { boolean: {} } },
+      ...(tiles ? [{ name: "compact", selector: { boolean: {} } }] : []),
       { name: "language", selector: { select: { mode: "dropdown", options: [
         { value: "auto", label: l.auto }, { value: "en", label: "English" }, { value: "nl", label: "Nederlands" },
       ] } } },
-      { name: "entity", selector: { entity: { domain: "sensor" } } },
     ];
     this._form.computeLabel = (item) => l[item.name] || item.name;
   }
