@@ -7,12 +7,28 @@
         "data": {
           "notify_enabled": "Melden als een spoel niet op voorraad was",
           "notify": "Meldingsactie",
-          "write_off_g": "Afschrijven bij"
+          "write_off_g": "Afschrijven bij",
+          "costs_enabled": "Printkosten bijhouden"
         },
         "data_description": {
           "notify_enabled": "Zit er een spoel in het AMS die niet als dichte spoel op voorraad stond, dan krijg je een melding. Hij wordt hoe dan ook als open toegevoegd.",
           "notify": "Waar de melding heen gaat, bv. notify.mobile_app_jouw_telefoon. Leeg: een melding in Home Assistant zelf.",
-          "write_off_g": "Een open spoel met dit gewicht of minder geldt als op en gaat van de lijst."
+          "write_off_g": "Een open spoel met dit gewicht of minder geldt als op en gaat van de lijst.",
+          "costs_enabled": "Kosten per print uit het verbruikte filament en een schatting van de stroom. Uit: er verandert niets."
+        }
+      },
+      "costs": {
+        "title": "Printkosten",
+        "description": "Prijzen voor de printkosten. Een prijs per rol die je in het +-scherm van de kaart invult, gaat voor de standaardprijs van dat filamenttype.",
+        "data": {
+          "default_price": "Standaardprijs per rol",
+          "power_price": "Stroomprijs",
+          "power_price_entity": "Stroomprijssensor (optioneel)"
+        },
+        "data_description": {
+          "default_price": "Voor elk filamenttype zonder eigen prijs.",
+          "power_price": "Vaste prijs per kWh.",
+          "power_price_entity": "Een sensor met de actuele prijs per kWh, bijvoorbeeld een dynamisch tarief. Ingevuld vervangt hij de vaste prijs."
         }
       }
     },
@@ -30,14 +46,30 @@
         "data": {
           "notify_enabled": "Melden als een spoel niet op voorraad was",
           "notify": "Meldingsactie",
-          "write_off_g": "Afschrijven bij"
+          "write_off_g": "Afschrijven bij",
+          "costs_enabled": "Printkosten bijhouden"
         },
         "data_description": {
           "notify_enabled": "Zit er een spoel in het AMS die niet als dichte spoel op voorraad stond, dan krijg je een melding. Hij wordt hoe dan ook als open toegevoegd.",
           "notify": "Waar de melding heen gaat, bv. notify.mobile_app_jouw_telefoon. Leeg: een melding in Home Assistant zelf.",
-          "write_off_g": "Een open spoel met dit gewicht of minder geldt als op en gaat van de lijst."
+          "write_off_g": "Een open spoel met dit gewicht of minder geldt als op en gaat van de lijst.",
+          "costs_enabled": "Kosten per print uit het verbruikte filament en een schatting van de stroom. Uit: er verandert niets."
         },
         "description": "Pas aan hoe de voorraad meldt en afschrijft. Spoelen toevoegen en afboeken doe je in de kaart Filament stock op een dashboard."
+      },
+      "costs": {
+        "title": "Printkosten",
+        "description": "Prijzen voor de printkosten. Een prijs per rol die je in het +-scherm van de kaart invult, gaat voor de standaardprijs van dat filamenttype.",
+        "data": {
+          "default_price": "Standaardprijs per rol",
+          "power_price": "Stroomprijs",
+          "power_price_entity": "Stroomprijssensor (optioneel)"
+        },
+        "data_description": {
+          "default_price": "Voor elk filamenttype zonder eigen prijs.",
+          "power_price": "Vaste prijs per kWh.",
+          "power_price_entity": "Een sensor met de actuele prijs per kWh, bijvoorbeeld een dynamisch tarief. Ingevuld vervangt hij de vaste prijs."
+        }
       }
     },
     "error": {

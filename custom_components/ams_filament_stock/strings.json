@@ -7,12 +7,28 @@
         "data": {
           "notify_enabled": "Notify when a spool wasn't in stock",
           "notify": "Notify action",
-          "write_off_g": "Write off at"
+          "write_off_g": "Write off at",
+          "costs_enabled": "Track print costs"
         },
         "data_description": {
           "notify_enabled": "When a spool shows up in the AMS that wasn't in stock as sealed, you get a message. It is added as open either way.",
           "notify": "Where the message goes, e.g. notify.mobile_app_your_phone. Empty: a notification inside Home Assistant.",
-          "write_off_g": "An open spool at this weight or less counts as empty and leaves the list."
+          "write_off_g": "An open spool at this weight or less counts as empty and leaves the list.",
+          "costs_enabled": "Cost per print from the filament used and an estimate of the electricity. Off: nothing changes."
+        }
+      },
+      "costs": {
+        "title": "Print costs",
+        "description": "Prices for the print costs. A price per roll you enter in the + screen of the card wins over the default price for that filament type.",
+        "data": {
+          "default_price": "Default price per roll",
+          "power_price": "Electricity price",
+          "power_price_entity": "Electricity price sensor (optional)"
+        },
+        "data_description": {
+          "default_price": "Used for every filament type without its own price.",
+          "power_price": "Fixed price per kWh.",
+          "power_price_entity": "A sensor with the current price per kWh, e.g. a dynamic tariff. When set, it replaces the fixed price."
         }
       }
     },
@@ -30,14 +46,30 @@
         "data": {
           "notify_enabled": "Notify when a spool wasn't in stock",
           "notify": "Notify action",
-          "write_off_g": "Write off at"
+          "write_off_g": "Write off at",
+          "costs_enabled": "Track print costs"
         },
         "data_description": {
           "notify_enabled": "When a spool shows up in the AMS that wasn't in stock as sealed, you get a message. It is added as open either way.",
           "notify": "Where the message goes, e.g. notify.mobile_app_your_phone. Empty: a notification inside Home Assistant.",
-          "write_off_g": "An open spool at this weight or less counts as empty and leaves the list."
+          "write_off_g": "An open spool at this weight or less counts as empty and leaves the list.",
+          "costs_enabled": "Cost per print from the filament used and an estimate of the electricity. Off: nothing changes."
         },
         "description": "Change how the stock notifies and writes off. Adding and removing spools is done in the Filament stock card on a dashboard."
+      },
+      "costs": {
+        "title": "Print costs",
+        "description": "Prices for the print costs. A price per roll you enter in the + screen of the card wins over the default price for that filament type.",
+        "data": {
+          "default_price": "Default price per roll",
+          "power_price": "Electricity price",
+          "power_price_entity": "Electricity price sensor (optional)"
+        },
+        "data_description": {
+          "default_price": "Used for every filament type without its own price.",
+          "power_price": "Fixed price per kWh.",
+          "power_price_entity": "A sensor with the current price per kWh, e.g. a dynamic tariff. When set, it replaces the fixed price."
+        }
       }
     },
     "error": {
