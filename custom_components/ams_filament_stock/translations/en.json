@@ -176,6 +176,15 @@
       },
       "total": {
         "name": "Total filament"
+      },
+      "last_print_cost": {
+        "name": "Last print cost"
+      },
+      "current_print_cost": {
+        "name": "Current print cost"
+      },
+      "total_print_costs": {
+        "name": "Total print costs"
       }
     },
     "button": {

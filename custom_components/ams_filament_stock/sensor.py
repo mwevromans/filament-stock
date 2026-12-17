@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import FilamentStock
+from .print_costs import PrintCosts
 
 
 def _count(status: str) -> Callable[[FilamentStock], int]:
@@ -51,7 +52,10 @@ SENSORS = (
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
     stock: FilamentStock = entry.runtime_data
-    add([FilamentStockSensor(stock), *(CountSensor(stock, d) for d in SENSORS)])
+    entities: list[SensorEntity] = [FilamentStockSensor(stock), *(CountSensor(stock, d) for d in SENSORS)]
+    if stock.costs:
+        entities += [CostSensor(stock, d) for d in COST_SENSORS]
+    add(entities)
 
 
 class _Base(SensorEntity):
@@ -64,6 +68,8 @@ class _Base(SensorEntity):
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self._stock.add_listener(self.async_write_ha_state))
+        if self._stock.costs:
+            self.async_on_remove(self._stock.costs.add_listener(self.async_write_ha_state))
 
 
 class FilamentStockSensor(_Base):
@@ -74,7 +80,7 @@ class FilamentStockSensor(_Base):
     _attr_icon = "mdi:printer-3d-nozzle"
     _attr_state_class = SensorStateClass.MEASUREMENT
     # The list is big and its history is useless: keep it out of the recorder.
-    _unrecorded_attributes = frozenset({"spools", "written_off", "last_unexpected", "ams"})
+    _unrecorded_attributes = frozenset({"spools", "written_off", "last_unexpected", "ams", "costs"})
 
     @property
     def native_value(self) -> int:
@@ -88,7 +94,20 @@ class FilamentStockSensor(_Base):
             # Where each spool sits right now, for the card's AMS badge: {uuid: {ams, slot}}
             "ams": self._stock.where,
             "last_unexpected": self._stock.last_unexpected,
-        }
+        } | self._costs()
+
+    def _costs(self) -> dict[str, Any]:
+        """For the card; absent when print costs are off."""
+        c = self._stock.costs
+        if not c:
+            return {}
+        return {"costs": {
+            "currency": self.hass.config.currency,
+            "last": c.last,
+            "current": c.current_eur,
+            "prints": c.prints[:10],
+            "prices": c.prices,
+        }}
 
 
 class CountSensor(_Base):
@@ -102,3 +121,50 @@ class CountSensor(_Base):
     @property
     def native_value(self) -> Any:
         return self.entity_description.value(self._stock)
+
+
+@dataclass(frozen=True, kw_only=True)
+class CostSensorDescription(SensorEntityDescription):
+    value: Callable[[PrintCosts], Any]
+    attrs: Callable[[PrintCosts], dict[str, Any] | None] = lambda c: None
+
+
+def _last_attrs(c: PrintCosts) -> dict[str, Any] | None:
+    return dict(c.last) if c.last else None
+
+
+COST_SENSORS = (
+    CostSensorDescription(key="last_print_cost", translation_key="last_print_cost", icon="mdi:receipt-text",
+                          device_class=SensorDeviceClass.MONETARY, suggested_display_precision=2,
+                          value=lambda c: c.last["total_eur"] if c.last else None, attrs=_last_attrs),
+    CostSensorDescription(key="current_print_cost", translation_key="current_print_cost", icon="mdi:printer-3d",
+                          device_class=SensorDeviceClass.MONETARY, suggested_display_precision=2,
+                          value=lambda c: round(c.current_eur, 2) if c.current_eur is not None else 0),
+    CostSensorDescription(key="total_print_costs", translation_key="total_print_costs", icon="mdi:cash-multiple",
+                          device_class=SensorDeviceClass.MONETARY, state_class=SensorStateClass.TOTAL,
+                          suggested_display_precision=2, value=lambda c: round(c.total_eur, 2)),
+)
+
+
+class CostSensor(_Base):
+    """Print costs; only created when print costs are turned on."""
+
+    entity_description: CostSensorDescription
+    _unrecorded_attributes = frozenset({"spools"})
+
+    def __init__(self, stock: FilamentStock, description: CostSensorDescription) -> None:
+        super().__init__(stock)
+        self.entity_description = description
+        self._attr_unique_id = f"filament_stock_{description.key}"
+
+    @property
+    def native_unit_of_measurement(self) -> str:
+        return self.hass.config.currency
+
+    @property
+    def native_value(self) -> Any:
+        return self.entity_description.value(self._stock.costs)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        return self.entity_description.attrs(self._stock.costs)
