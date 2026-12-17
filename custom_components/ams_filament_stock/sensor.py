@@ -15,9 +15,11 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfMass
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import FilamentStock
+from .const import DOMAIN
 from .print_costs import PrintCosts
 
 
@@ -55,6 +57,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
     entities: list[SensorEntity] = [FilamentStockSensor(stock), *(CountSensor(stock, d) for d in SENSORS)]
     if stock.costs:
         entities += [CostSensor(stock, d) for d in COST_SENSORS]
+    else:
+        # Print costs off: no leftover cost entities (they'd show as unavailable).
+        reg = er.async_get(hass)
+        for d in COST_SENSORS:
+            if eid := reg.async_get_entity_id("sensor", DOMAIN, f"filament_stock_{d.key}"):
+                reg.async_remove(eid)
     add(entities)
 
 

@@ -150,6 +150,7 @@ class FilamentStock:
         self.last_unexpected: dict | None = None
         self.where: dict[str, dict] = {}  # uuid → {ams, slot} for spools in an AMS at the last run
         self.trays: dict[str, dict] = {}  # tray entity → {ams, slot, uuid, size_g} at the last run
+        self.tray_entities: set[str] = set()  # every available tray sensor (also empty / no RFID / external)
         self.costs: PrintCosts | None = None  # set when print costs are turned on
         self._listeners: list[Callable[[], None]] = []
 
@@ -175,6 +176,7 @@ class FilamentStock:
         unexpected = out.pop("unexpected")
         changed = out != self.data or where != self.where
         self.where = where
+        self.tray_entities = available
         self.trays = {
             sl["entity"]: {"ams": where[sl["uuid"]]["ams"], "slot": sl["slot"], "uuid": sl["uuid"], "size_g": sl["size_g"]}
             for sl in slots

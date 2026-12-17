@@ -86,13 +86,15 @@ class PrintCosts:
     def _printers(self, stock: FilamentStock) -> dict[str, dict]:
         """Printer device id → {model, print_status, print_weight, print_progress, subtask_name}.
 
-        A printer is the via_device of an AMS whose trays we read."""
+        A printer is the via_device of an AMS with a tray sensor, or the device of a tray sensor
+        itself (the external spool sits on the printer). Uses every available tray sensor, so
+        printers with only non-RFID spools or no AMS are found too."""
         ents, devs = er.async_get(self.hass), dr.async_get(self.hass)
         printers: dict[str, dict] = {}
-        for entity in stock.trays:
+        for entity in stock.tray_entities | set(stock.trays):
             ent = ents.async_get(entity)
             ams = devs.async_get(ent.device_id) if ent and ent.device_id else None
-            pid = ams.via_device_id if ams else None
+            pid = (ams.via_device_id or ams.id) if ams else None
             if not pid or pid in printers:
                 continue
             p = {"model": (devs.async_get(pid) or ams).model}
