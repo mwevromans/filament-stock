@@ -72,6 +72,10 @@
         "status": {
           "name": "Status",
           "description": "sealed (in stock) or ordered."
+        },
+        "price": {
+          "name": "Price per roll",
+          "description": "Optional, for print costs: remembered for this filament type."
         }
       }
     },

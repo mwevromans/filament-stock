@@ -30,6 +30,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CARD,
+    CONF_COSTS_ENABLED,
     CONF_NOTIFY,
     CONF_NOTIFY_ENABLED,
     CONF_WRITE_OFF_G,
@@ -40,6 +41,7 @@ from .const import (
     URL_BASE,
 )
 from .logic import norm_hex, step
+from .print_costs import PrintCosts
 
 _LOGGER = logging.getLogger(__name__)
 # One version, from the manifest (also used to bust the card cache).
@@ -56,6 +58,7 @@ SERVICES = {
         vol.Required("color"): cv.string,
         vol.Optional("count", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=50)),
         vol.Optional("status", default="sealed"): vol.In(["sealed", "ordered"]),
+        vol.Optional("price"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1000)),
     }),
     "finished": vol.Schema({vol.Required("id"): cv.string}),
     "remove_sealed": vol.Schema({vol.Required("fid"): cv.string, vol.Required("hex"): cv.string}),
@@ -115,6 +118,10 @@ def read_trays(hass: HomeAssistant) -> tuple[list[dict], set[str], dict[str, dic
             continue
         remain = a.get("remain")
         weight = a.get("remaining_weight_g")
+        try:
+            size_g = float(a.get("tray_weight") or 0)
+        except (TypeError, ValueError):
+            size_g = 0.0
         known = a.get("remain_enabled") is True and isinstance(remain, (int, float)) and remain >= 0
         slots.append({
             "uuid": uuid,
@@ -125,6 +132,7 @@ def read_trays(hass: HomeAssistant) -> tuple[list[dict], set[str], dict[str, dic
             "g": round(weight) if known and isinstance(weight, (int, float)) else None,
             "entity": st.entity_id,
             "slot": a.get("slot"),
+            "size_g": size_g if size_g > 0 else 1000.0,
         })
     labels = _ams_label(hass, [sl["entity"] for sl in slots])
     where = {sl["uuid"]: {"ams": labels.get(sl["entity"], ""), "slot": sl["slot"]} for sl in slots}
@@ -141,6 +149,8 @@ class FilamentStock:
         self.data: dict[str, Any] = {"spools": [], "started": False, "written_off": []}
         self.last_unexpected: dict | None = None
         self.where: dict[str, dict] = {}  # uuid → {ams, slot} for spools in an AMS at the last run
+        self.trays: dict[str, dict] = {}  # tray entity → {ams, slot, uuid, size_g} at the last run
+        self.costs: PrintCosts | None = None  # set when print costs are turned on
         self._listeners: list[Callable[[], None]] = []
 
     async def async_load(self) -> None:
@@ -165,6 +175,10 @@ class FilamentStock:
         unexpected = out.pop("unexpected")
         changed = out != self.data or where != self.where
         self.where = where
+        self.trays = {
+            sl["entity"]: {"ams": where[sl["uuid"]]["ams"], "slot": sl["slot"], "uuid": sl["uuid"], "size_g": sl["size_g"]}
+            for sl in slots
+        }
         if out != self.data:
             self.data = out
             self.store.async_delay_save(lambda: self.data, 1)
@@ -174,6 +188,8 @@ class FilamentStock:
         if changed or unexpected:
             for cb in list(self._listeners):
                 cb()
+        if self.costs and action.get("action") == "sync":
+            await self.costs.tick(self)
 
     @property
     def in_ams(self) -> int:
@@ -236,6 +252,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             raise ServiceValidationError("Filament stock is not set up")
         stock: FilamentStock = entries[0].runtime_data
         action = {"action": ACTIONS[call.service], **call.data}
+        price = action.pop("price", None)
+        if price is not None and stock.costs:
+            stock.costs.set_price(action["fid"], price)
         stock.check(action)
         await stock.run(action)
 
@@ -247,11 +266,14 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     stock = FilamentStock(hass, entry)
     await stock.async_load()
+    if entry.options.get(CONF_COSTS_ENABLED):
+        stock.costs = PrintCosts(hass, entry)
+        await stock.costs.async_load()
     entry.runtime_data = stock
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    # New write-off threshold or notification setting: run a sync with it right away.
+    # New settings: reload, so the print-cost entities come and go with the toggle.
     async def options_updated(_hass: HomeAssistant, _entry: ConfigEntry) -> None:
-        await stock.run({"action": "sync"})
+        await hass.config_entries.async_reload(entry.entry_id)
 
     entry.async_on_unload(entry.add_update_listener(options_updated))
 
@@ -267,10 +289,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    await entry.runtime_data.store.async_save(entry.runtime_data.data)
+    stock: FilamentStock = entry.runtime_data
+    await stock.store.async_save(stock.data)
+    if stock.costs:
+        await stock.costs.store.async_save(stock.costs.data)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Removing the integration also removes the stored list."""
     await Store(hass, 1, DOMAIN).async_remove()
+    await Store(hass, 1, f"{DOMAIN}_costs").async_remove()

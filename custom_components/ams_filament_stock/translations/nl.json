@@ -72,6 +72,10 @@
         "status": {
           "name": "Staat",
           "description": "sealed (op voorraad) of ordered (besteld)."
+        },
+        "price": {
+          "name": "Prijs per rol",
+          "description": "Optioneel, voor printkosten: wordt onthouden voor dit filamenttype."
         }
       }
     },

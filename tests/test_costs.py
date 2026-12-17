@@ -75,3 +75,9 @@ def test_no_start_from_unavailable():
     # After a restart the printer may report "running" straight from unavailable for a print we
     # never saw start: plan rule = no start from IGNORE.
     assert costs.advance(None, "unavailable", "running", "t", 120, 0.30) == (None, None)
+
+
+def test_minute_price_falls_back():
+    assert costs.minute_price("0.27", 0.30) == 0.27
+    assert costs.minute_price("unavailable", 0.30) == 0.30
+    assert costs.minute_price(None, 0.30) == 0.30
