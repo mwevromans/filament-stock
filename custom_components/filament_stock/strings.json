@@ -3,12 +3,16 @@
     "step": {
       "user": {
         "title": "Filament stock",
-        "description": "Tracks your filament stock from the Bambu Lab AMS (via the ha-bambulab integration). The spools that are in the AMS right now are added as open on the first sync.",
+        "description": "Keeps your filament stock in sync with the Bambu Lab AMS (ha-bambulab integration). Every minute the AMS slots are checked: a new spool opens the oldest sealed spool of that colour, weights follow the AMS and empty spools are written off. The spools in the AMS right now are added as open the first time.",
         "data": {
-          "notify": "Notify action"
+          "notify_enabled": "Notify when a spool wasn't in stock",
+          "notify": "Notify action",
+          "write_off_g": "Write off at"
         },
         "data_description": {
-          "notify": "Where to send 'spool not in stock' messages, e.g. notify.mobile_app_your_phone. Empty: a notification in Home Assistant."
+          "notify_enabled": "When a spool shows up in the AMS that wasn't in stock as sealed, you get a message. It is added as open either way.",
+          "notify": "Where the message goes, e.g. notify.mobile_app_your_phone. Empty: a notification inside Home Assistant.",
+          "write_off_g": "An open spool at this weight or less counts as empty and leaves the list."
         }
       }
     },
@@ -21,11 +25,16 @@
       "init": {
         "title": "Filament stock",
         "data": {
-          "notify": "Notify action"
+          "notify_enabled": "Notify when a spool wasn't in stock",
+          "notify": "Notify action",
+          "write_off_g": "Write off at"
         },
         "data_description": {
-          "notify": "Where to send 'spool not in stock' messages. Empty: a notification in Home Assistant."
-        }
+          "notify_enabled": "When a spool shows up in the AMS that wasn't in stock as sealed, you get a message. It is added as open either way.",
+          "notify": "Where the message goes, e.g. notify.mobile_app_your_phone. Empty: a notification inside Home Assistant.",
+          "write_off_g": "An open spool at this weight or less counts as empty and leaves the list."
+        },
+        "description": "Change how the stock notifies and writes off. Adding and removing spools is done in the Filament stock card on a dashboard."
       }
     }
   },
@@ -106,6 +115,30 @@
           "name": "Spool ID",
           "description": "One ordered spool; empty for all."
         }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "sealed": {
+        "name": "Sealed spools"
+      },
+      "open": {
+        "name": "Open spools"
+      },
+      "ordered": {
+        "name": "Ordered spools"
+      },
+      "in_ams": {
+        "name": "Spools in AMS"
+      },
+      "total": {
+        "name": "Total filament"
+      }
+    },
+    "button": {
+      "all_arrived": {
+        "name": "All arrived"
       }
     }
   }

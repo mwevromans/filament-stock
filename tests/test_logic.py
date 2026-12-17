@@ -12,8 +12,8 @@ _spec.loader.exec_module(logic)
 TODAY = "2026-12-13"
 
 
-def step(spools=None, slots=None, action=None, today=TODAY, seed="s", started=True, written_off=None):
-    return logic.step(spools or [], slots or [], action, today, seed, started, written_off or [])
+def step(spools=None, slots=None, action=None, today=TODAY, seed="s", started=True, written_off=None, **kw):
+    return logic.step(spools or [], slots or [], action, today, seed, started, written_off or [], **kw)
 
 
 def spool(**p):
@@ -242,3 +242,10 @@ def test_remove_sealed_removes_newest_sealed_only():
 def test_hex_normalised():
     out = step(action={"action": "add", "fid": "GFA01", "type": "PLA Matte", "hex": "#b15533ff", "color": "Terracotta", "count": 1})
     assert out["spools"][0]["hex"] == "#B15533"
+
+
+def test_write_off_threshold_is_configurable():
+    spools = [spool(id="a", uuid="U1", g=500), spool(id="b", uuid="U2", g=500)]
+    out = step(spools=spools, action={"action": "sync"}, slots=[slot(uuid="U1", g=30), slot(uuid="U2", g=25)], write_off_g=25)
+    assert ids(out) == ["a"]
+    assert out["written_off"] == ["U2"]

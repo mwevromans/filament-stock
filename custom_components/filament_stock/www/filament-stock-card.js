@@ -121,7 +121,7 @@ export const weight = (g, t = TEXTS.en) => {
 // ---------------------------------------------------------------------------
 // The card itself. Everything below only runs in the browser.
 
-const VERSION = "1.0.2";
+const VERSION = "1.1.0";
 const VIEWS = ["tiles", "shelf", "list"];
 
 let catalogPromise = null;

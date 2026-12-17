@@ -18,19 +18,31 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 
-from .const import CARD, CONF_NOTIFY, DOMAIN, EVENT_UNEXPECTED, SYNC_SECONDS, URL_BASE, VERSION
+from .const import (
+    CARD,
+    CONF_NOTIFY,
+    CONF_NOTIFY_ENABLED,
+    CONF_WRITE_OFF_G,
+    DEFAULT_WRITE_OFF_G,
+    DOMAIN,
+    EVENT_UNEXPECTED,
+    SYNC_SECONDS,
+    URL_BASE,
+    VERSION,
+)
 from .logic import step
 
 _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
 
 SERVICES = {
     "add": vol.Schema({
@@ -92,6 +104,7 @@ class FilamentStock:
         self.store: Store[dict[str, Any]] = Store(hass, 1, DOMAIN)
         self.data: dict[str, Any] = {"spools": [], "started": False, "written_off": []}
         self.last_unexpected: dict | None = None
+        self.ams_uuids: frozenset[str] = frozenset()  # spools in an AMS at the last run
         self._listeners: list[Callable[[], None]] = []
 
     async def async_load(self) -> None:
@@ -106,13 +119,17 @@ class FilamentStock:
 
     async def run(self, action: dict) -> None:
         now = dt_util.now()
+        slots = ams_slots(self.hass)
         out = step(
-            self.data["spools"], ams_slots(self.hass), action, now.strftime("%Y-%m-%d"),
+            self.data["spools"], slots, action, now.strftime("%Y-%m-%d"),
             str(int(now.timestamp() * 1000)), self.data["started"], self.data["written_off"],
+            int(self.entry.options.get(CONF_WRITE_OFF_G, DEFAULT_WRITE_OFF_G)),
         )
         unexpected = out.pop("unexpected")
-        changed = out != self.data
-        if changed:
+        ams = frozenset(sl["uuid"] for sl in slots)
+        changed = out != self.data or ams != self.ams_uuids
+        self.ams_uuids = ams
+        if out != self.data:
             self.data = out
             self.store.async_delay_save(lambda: self.data, 1)
         for u in unexpected:
@@ -122,9 +139,28 @@ class FilamentStock:
             for cb in list(self._listeners):
                 cb()
 
+    @property
+    def in_ams(self) -> int:
+        """Spools in the list that sit in an AMS right now."""
+        return sum(1 for s in self.data["spools"] if s.get("uuid") in self.ams_uuids)
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return DeviceInfo(
+            identifiers={(DOMAIN, self.entry.entry_id)},
+            name="Filament stock",
+            manufacturer="mwevromans",
+            model="Filament stock",
+            sw_version=VERSION,
+            entry_type=DeviceEntryType.SERVICE,
+            configuration_url="https://github.com/mwevromans/filament-stock",
+        )
+
     async def _report(self, u: dict) -> None:
         """A spool showed up that wasn't in stock as sealed: event + notification."""
         self.hass.bus.async_fire(EVENT_UNEXPECTED, u)
+        if not self.entry.options.get(CONF_NOTIFY_ENABLED, True):
+            return
         title = "Filament not in stock"
         message = f"{u['type']} {u['color']} wasn't in stock as sealed and was added as open."
         target = (self.entry.options.get(CONF_NOTIFY) or "").strip()
@@ -161,6 +197,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await stock.async_load()
     entry.runtime_data = stock
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # New write-off threshold or notification setting: run a sync with it right away.
+    async def options_updated(_hass: HomeAssistant, _entry: ConfigEntry) -> None:
+        await stock.run({"action": "sync"})
+
+    entry.async_on_unload(entry.add_update_listener(options_updated))
 
     async def sync(_now: Any = None) -> None:
         await stock.run({"action": "sync"})

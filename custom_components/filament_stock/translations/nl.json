@@ -3,12 +3,16 @@
     "step": {
       "user": {
         "title": "Filamentvoorraad",
-        "description": "Houdt je filamentvoorraad bij vanuit het Bambu Lab AMS (via de integratie ha-bambulab). De spoelen die nu in het AMS zitten, komen er bij de eerste sync als open bij.",
+        "description": "Houdt je filamentvoorraad bij vanuit het Bambu Lab AMS (integratie ha-bambulab). Elke minuut worden de AMS-sleuven nagelopen: een nieuwe spoel opent de oudste dichte spoel van die kleur, het gewicht loopt mee en lege spoelen worden afgeschreven. De spoelen die nu in het AMS zitten komen er bij de eerste keer als open bij.",
         "data": {
-          "notify": "Meldingsactie"
+          "notify_enabled": "Melden als een spoel niet op voorraad was",
+          "notify": "Meldingsactie",
+          "write_off_g": "Afschrijven bij"
         },
         "data_description": {
-          "notify": "Waar meldingen over een spoel die niet op voorraad was heen gaan, bv. notify.mobile_app_jouw_telefoon. Leeg: een melding in Home Assistant."
+          "notify_enabled": "Zit er een spoel in het AMS die niet als dichte spoel op voorraad stond, dan krijg je een melding. Hij wordt hoe dan ook als open toegevoegd.",
+          "notify": "Waar de melding heen gaat, bv. notify.mobile_app_jouw_telefoon. Leeg: een melding in Home Assistant zelf.",
+          "write_off_g": "Een open spoel met dit gewicht of minder geldt als op en gaat van de lijst."
         }
       }
     },
@@ -21,11 +25,16 @@
       "init": {
         "title": "Filamentvoorraad",
         "data": {
-          "notify": "Meldingsactie"
+          "notify_enabled": "Melden als een spoel niet op voorraad was",
+          "notify": "Meldingsactie",
+          "write_off_g": "Afschrijven bij"
         },
         "data_description": {
-          "notify": "Waar meldingen over een spoel die niet op voorraad was heen gaan. Leeg: een melding in Home Assistant."
-        }
+          "notify_enabled": "Zit er een spoel in het AMS die niet als dichte spoel op voorraad stond, dan krijg je een melding. Hij wordt hoe dan ook als open toegevoegd.",
+          "notify": "Waar de melding heen gaat, bv. notify.mobile_app_jouw_telefoon. Leeg: een melding in Home Assistant zelf.",
+          "write_off_g": "Een open spoel met dit gewicht of minder geldt als op en gaat van de lijst."
+        },
+        "description": "Pas aan hoe de voorraad meldt en afschrijft. Spoelen toevoegen en afboeken doe je in de kaart Filament stock op een dashboard."
       }
     }
   },
@@ -106,6 +115,30 @@
           "name": "Spoel-ID",
           "description": "Eén bestelde spoel; leeg voor alle."
         }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "sealed": {
+        "name": "Dichte spoelen"
+      },
+      "open": {
+        "name": "Open spoelen"
+      },
+      "ordered": {
+        "name": "Besteld"
+      },
+      "in_ams": {
+        "name": "Spoelen in AMS"
+      },
+      "total": {
+        "name": "Totaal filament"
+      }
+    },
+    "button": {
+      "all_arrived": {
+        "name": "Alles binnen"
       }
     }
   }

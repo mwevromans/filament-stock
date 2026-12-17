@@ -66,7 +66,10 @@ Click the button above. If it doesn't work, do it by hand:
 
 1. Go to **Settings → Devices & services → + Add integration**.
 2. Search for **Filament stock** and select it.
-3. Optional: choose a **notify action**, for example `notify.mobile_app_your_phone`. That's where "spool not in stock" messages go. Leave it empty to get them as a notification inside Home Assistant. You can change it later with **Configure**.
+3. Choose your settings. You can change them later with the ⚙️ on the integration page.
+   - **Notify when a spool wasn't in stock:** on or off.
+   - **Notify action:** where that message goes, for example `notify.mobile_app_your_phone`. Leave it empty for a notification inside Home Assistant.
+   - **Write off at:** an open spool at this weight or less counts as empty (default 10 g).
 
 Within a minute, the spools that are in your AMS right now are added as *open*, without notifications. `sensor.filament_stock` shows how many spools you have.
 
@@ -104,6 +107,20 @@ type: custom:filament-stock-card
 view: shelf
 title: Filament shelf
 ```
+
+## Entities
+
+The integration adds a device **Filament stock** with:
+
+| Entity | What it shows |
+| --- | --- |
+| `sensor.filament_stock` | Spools in stock (ordered not counted). The full list is in the attribute `spools`; the card reads it. |
+| `sensor.filament_stock_sealed_spools` | Sealed spools |
+| `sensor.filament_stock_open_spools` | Open spools |
+| `sensor.filament_stock_ordered_spools` | Spools on order |
+| `sensor.filament_stock_spools_in_ams` | Spools sitting in an AMS right now |
+| `sensor.filament_stock_total_filament` | Total filament in stock, in kg (sealed spools count as 1 kg) |
+| `button.filament_stock_all_arrived` | All ordered spools arrived |
 
 ## Everyday use
 

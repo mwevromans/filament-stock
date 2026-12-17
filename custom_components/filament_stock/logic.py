@@ -29,6 +29,7 @@ def step(
     seed: str,
     started: bool,
     written_off: list[str],
+    write_off_g: int = WRITE_OFF_G,
 ) -> dict:
     """Run one action. Returns {spools, unexpected, started, written_off}.
 
@@ -140,10 +141,10 @@ def step(
         if best >= 0:
             del lst[best]
 
-    # Write off: open spools at 10 g or less leave the list.
+    # Write off: open spools at write_off_g (default 10 g) or less leave the list.
     kept = []
     for s in lst:
-        if s["status"] == "open" and s["g"] <= WRITE_OFF_G:
+        if s["status"] == "open" and s["g"] <= write_off_g:
             if s.get("uuid"):
                 off.append(s["uuid"])
         else:
