@@ -1,9 +1,17 @@
 {
   "domain": "filament_stock",
   "name": "Filament stock",
-  "codeowners": ["@mwevromans"],
+  "categories": [
+    "diy_makers"
+  ],
+  "codeowners": [
+    "@mwevromans"
+  ],
   "config_flow": true,
-  "dependencies": ["frontend", "http"],
+  "dependencies": [
+    "frontend",
+    "http"
+  ],
   "documentation": "https://github.com/mwevromans/filament-stock",
   "integration_type": "service",
   "iot_class": "calculated",
