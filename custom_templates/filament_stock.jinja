@@ -1,0 +1,139 @@
+{#- Filament stock: all list logic for sensor.filament_stock.
+    filament_step(spools, slots, action, today, seed, started, written_off)
+    returns a JSON string {"spools": [...], "unexpected": [...], "started": bool,
+    "written_off": [...]}; the caller pipes it through | from_json.
+    - spools: current list {id, fid, type, hex, color, status, uuid, g, since};
+      status is sealed, open or ordered (not delivered yet: sync never opens it)
+    - slots: filtered AMS slots {uuid, fid, type, hex, color, g}; g none = keep weight
+    - action: {action: sync | start | add | finished | remove_sealed | weight | arrived, ...fields}
+    - today: YYYY-MM-DD; seed: unique per call, used for new ids
+    - started: false until the 'start' action ran. Before that, sync adds nothing,
+      otherwise every spool already in the AMS would trigger a notification.
+    - written_off: uuids of written-off spools (last 50). While such a spool is
+      still in the AMS, sync skips that slot; otherwise it would open a sealed
+      spool every minute. Once the uuid leaves the slots it is dropped from the
+      list: put back, it counts as new. No slots (printer off) = list stays. -#}
+
+{#- Colour as #RRGGBB: upper case, no alpha channel. -#}
+{%- macro _hex(h) -%}{{ ('#' ~ (h | string | replace('#', ''))[:6]) | upper }}{%- endmacro -%}
+
+{%- macro filament_step(spools, slots, action, today, seed, started, written_off) -%}
+{%- set ns = namespace(list=[], new=[], unexpected=[], n=0, i=-1, since='', off=written_off or []) -%}
+{%- set base = spools | length -%}
+{%- for s in spools -%}
+  {%- set ns.list = ns.list + [dict(s, hex=_hex(s.hex))] -%}
+{%- endfor -%}
+{%- set a = action.action -%}
+
+{%- if a == 'sync' -%}
+  {#- No slots = printer off: leave the list alone. -#}
+  {%- if slots | count > 0 -%}
+    {%- set ns.off = ns.off | select('in', slots | map(attribute='uuid') | list) | list -%}
+  {%- endif -%}
+  {%- for sl in slots if sl.uuid not in ns.off -%}
+    {%- set hex = _hex(sl.hex) -%}
+    {%- if ns.list | selectattr('uuid', 'eq', sl.uuid) | list | count > 0 -%}
+      {#- Known spool: update the weight, unless the AMS doesn't know it.
+          Only downwards: the AMS reports a used spool it has never tracked
+          as full, and that would overwrite a manual correction. -#}
+      {%- if sl.g is not none -%}
+        {%- set ns.new = [] -%}
+        {%- for s in ns.list -%}
+          {%- set ns.new = ns.new + [dict(s, g=[s.g, sl.g] | min) if s.uuid == sl.uuid else s] -%}
+        {%- endfor -%}
+        {%- set ns.list = ns.new -%}
+      {%- endif -%}
+    {%- elif started -%}
+      {#- New spool: open the oldest sealed spool of the same type and colour. -#}
+      {%- set g = sl.g if sl.g is not none else 1000 -%}
+      {%- set ns.i = -1 -%}
+      {%- for s in ns.list -%}
+        {%- if s.status == 'sealed' and s.fid == sl.fid and s.hex == hex and (ns.i < 0 or s.since < ns.since) -%}
+          {%- set ns.i = loop.index0 -%}
+          {%- set ns.since = s.since -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {%- if ns.i >= 0 -%}
+        {%- set ns.new = [] -%}
+        {%- for s in ns.list -%}
+          {%- set ns.new = ns.new + [dict(s, status='open', uuid=sl.uuid, g=g, since=today) if loop.index0 == ns.i else s] -%}
+        {%- endfor -%}
+        {%- set ns.list = ns.new -%}
+      {%- else -%}
+        {#- No sealed spool of that colour: add it as open, and report it. -#}
+        {%- set ns.list = ns.list + [{'id': seed ~ '-' ~ (base + ns.n), 'fid': sl.fid, 'type': sl.type, 'hex': hex, 'color': sl.color, 'status': 'open', 'uuid': sl.uuid, 'g': g, 'since': today}] -%}
+        {%- set ns.n = ns.n + 1 -%}
+        {%- set ns.unexpected = ns.unexpected + [{'uuid': sl.uuid, 'type': sl.type, 'color': sl.color, 'hex': hex}] -%}
+      {%- endif -%}
+    {%- endif -%}
+  {%- endfor -%}
+
+{%- elif a == 'start' -%}
+  {#- First run: take the spools that are in the AMS right now as open,
+      without notifications. From now on sync adds new spools itself. -#}
+  {%- for sl in slots if sl.uuid not in (ns.list | map(attribute='uuid') | list) -%}
+    {%- set ns.list = ns.list + [{'id': seed ~ '-' ~ (base + ns.n), 'fid': sl.fid, 'type': sl.type, 'hex': _hex(sl.hex), 'color': sl.color, 'status': 'open', 'uuid': sl.uuid, 'g': sl.g if sl.g is not none else 1000, 'since': today}] -%}
+    {%- set ns.n = ns.n + 1 -%}
+  {%- endfor -%}
+
+{%- elif a == 'add' -%}
+  {%- set status = 'ordered' if action.status | default('') == 'ordered' else 'sealed' -%}
+  {%- for k in range(action.count | int(0)) -%}
+    {%- set ns.list = ns.list + [{'id': seed ~ '-' ~ (base + ns.n), 'fid': action.fid, 'type': action.type, 'hex': _hex(action.hex), 'color': action.color, 'status': status, 'uuid': none, 'g': 1000, 'since': today}] -%}
+    {%- set ns.n = ns.n + 1 -%}
+  {%- endfor -%}
+
+{%- elif a == 'finished' -%}
+  {%- for s in ns.list if s.id == action.id and s.uuid -%}
+    {%- set ns.off = ns.off + [s.uuid] -%}
+  {%- endfor -%}
+  {%- set ns.list = ns.list | rejectattr('id', 'eq', action.id) | list -%}
+
+{%- elif a == 'weight' -%}
+  {#- Manual: the remaining weight of one spool. A sealed spool is then
+      in use, so it becomes open (for example a spool without a chip). -#}
+  {%- set ns.new = [] -%}
+  {%- for s in ns.list -%}
+    {%- set ns.new = ns.new + [dict(s, g=action.g | int, status='open') if s.id == action.id else s] -%}
+  {%- endfor -%}
+  {%- set ns.list = ns.new -%}
+
+{%- elif a == 'arrived' -%}
+  {#- Ordered spool delivered: becomes sealed. With an id one spool, without an id all. -#}
+  {%- set ns.new = [] -%}
+  {%- for s in ns.list -%}
+    {%- set hit = s.status == 'ordered' and (action.id | default('', true) in ['', s.id]) -%}
+    {%- set ns.new = ns.new + [dict(s, status='sealed', since=today) if hit else s] -%}
+  {%- endfor -%}
+  {%- set ns.list = ns.new -%}
+
+{%- elif a == 'remove_sealed' -%}
+  {#- Remove the newest sealed spool of that colour. -#}
+  {%- set hex = _hex(action.hex) -%}
+  {%- set ns.i = -1 -%}
+  {%- for s in ns.list -%}
+    {%- if s.status == 'sealed' and s.fid == action.fid and s.hex == hex and (ns.i < 0 or s.since >= ns.since) -%}
+      {%- set ns.i = loop.index0 -%}
+      {%- set ns.since = s.since -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {%- set ns.new = [] -%}
+  {%- for s in ns.list -%}
+    {%- if loop.index0 != ns.i -%}
+      {%- set ns.new = ns.new + [s] -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {%- set ns.list = ns.new -%}
+{%- endif -%}
+
+{#- Write off: open spools at 10 g or less are removed. -#}
+{%- set ns.new = [] -%}
+{%- for s in ns.list -%}
+  {%- if not (s.status == 'open' and s.g <= 10) -%}
+    {%- set ns.new = ns.new + [s] -%}
+  {%- elif s.uuid -%}
+    {%- set ns.off = ns.off + [s.uuid] -%}
+  {%- endif -%}
+{%- endfor -%}
+{{- {'spools': ns.new, 'unexpected': ns.unexpected, 'started': started or a == 'start', 'written_off': ns.off[-50:]} | to_json -}}
+{%- endmacro -%}
