@@ -1,0 +1,100 @@
+"""Print costs: all arithmetic, without Home Assistant imports (testable on its own).
+
+A run (a print in progress): {start, kwh, power_eur}.
+Trays: {tray_entity: {ams, slot}}; spools per tray: {tray_entity: {fid, type, color, size_g}}.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+ACTIVE = {"running", "pause", "prepare"}
+DONE = {"finish", "failed"}
+IGNORE = {"unavailable", "unknown", "offline", ""}
+
+# Rough average power while printing, per printer model (W). An estimate, not a meter.
+WATTS: dict[str, int] = {
+    "A1 mini": 60, "A1": 90, "P1P": 110, "P1S": 110, "P2S": 120,
+    "X1": 130, "X1C": 130, "X1E": 140, "H2D": 180, "H2S": 160,
+}
+DEFAULT_WATTS = 120
+FULL_G = 1000
+
+
+def printer_watts(model: str | None) -> int:
+    return WATTS.get(model or "", DEFAULT_WATTS)
+
+
+def minute_price(value: Any, fallback: float) -> float:
+    """The price entity's state as a number; anything else → the fixed price."""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return fallback
+
+
+def tray_for_key(key: str, trays: dict[str, dict]) -> str | None:
+    """'AMS 3P Tray 2' (a print_weight attribute) → the tray entity with that AMS and slot."""
+    m = re.match(r"^AMS (.+) Tray (\d+)$", key.strip(), re.IGNORECASE)
+    if not m:
+        return None
+    ams, slot = m.group(1).strip().lower(), int(m.group(2))
+    for entity, t in trays.items():
+        if str(t.get("ams", "")).lower() == ams and t.get("slot") == slot:
+            return entity
+    return None
+
+
+def filament_cost(
+    grams_by_key: dict[str, float],
+    trays: dict[str, dict],
+    spool_by_tray: dict[str, dict],
+    prices: dict[str, float],
+    default_price: float,
+    share: float = 1.0,
+) -> dict:
+    """Cost of the filament of one print. Unknown tray or spool → the default price per 1000 g."""
+    spools, total_eur, total_g = [], 0.0, 0.0
+    for key, grams in grams_by_key.items():
+        g = float(grams) * share
+        tray = tray_for_key(key, trays)
+        sp = spool_by_tray.get(tray) if tray else None
+        if sp:
+            size = sp.get("size_g") or FULL_G
+            eur = g * prices.get(sp["fid"], default_price) / size
+            spools.append({"key": key, "fid": sp["fid"], "type": sp.get("type"), "color": sp.get("color"), "grams": g, "eur": eur})
+        else:
+            eur = g * default_price / FULL_G
+            spools.append({"key": key, "fid": None, "type": None, "color": None, "grams": g, "eur": eur})
+        total_eur += eur
+        total_g += g
+    return {"eur": total_eur, "grams": total_g, "spools": spools}
+
+
+def advance(
+    run: dict | None, prev: str | None, status: str | None, now_iso: str, watts: int, eur_per_kwh: float
+) -> tuple[dict | None, dict | None]:
+    """One minute. Returns (run after this minute, the finished run or None).
+
+    - A print starts on a transition into ACTIVE from a state that isn't IGNORE.
+    - Each minute ACTIVE with a run adds one minute of energy.
+    - finish/failed closes a stored run, whatever came before (also after a restart).
+    - IGNORE never starts, counts or finishes anything.
+    """
+    status = (status or "").lower()
+    prev = (prev or "").lower()
+    if status in IGNORE:
+        return run, None
+    if status in DONE:
+        if run is None:
+            return None, None
+        return None, {**run, "end": now_iso, "outcome": status}
+    if status in ACTIVE:
+        if run is None:
+            if prev in IGNORE or prev in ACTIVE:
+                return None, None
+            run = {"start": now_iso, "kwh": 0.0, "power_eur": 0.0}
+        kwh = watts / 1000 / 60
+        return {**run, "kwh": run["kwh"] + kwh, "power_eur": run["power_eur"] + kwh * eur_per_kwh}, None
+    return run, None

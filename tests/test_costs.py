@@ -1,0 +1,77 @@
+"""Tests for custom_components/ams_filament_stock/costs.py (pure Python, no Home Assistant needed)."""
+
+import importlib.util
+from pathlib import Path
+
+_spec = importlib.util.spec_from_file_location(
+    "costs", Path(__file__).parent.parent / "custom_components" / "ams_filament_stock" / "costs.py"
+)
+costs = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(costs)
+
+
+def test_printer_watts_known_and_default():
+    assert costs.printer_watts("P1S") == 110
+    assert costs.printer_watts("P3C") == costs.DEFAULT_WATTS
+    assert costs.printer_watts(None) == costs.DEFAULT_WATTS
+
+
+def test_tray_for_key_matches_ams_and_slot():
+    trays = {"sensor.p_ams_3p_tray_2": {"ams": "3P", "slot": 2}, "sensor.p_ams_2pro_tray_2": {"ams": "2 Pro", "slot": 2}}
+    assert costs.tray_for_key("AMS 3P Tray 2", trays) == "sensor.p_ams_3p_tray_2"
+    assert costs.tray_for_key("AMS 2 Pro Tray 2", trays) == "sensor.p_ams_2pro_tray_2"
+    assert costs.tray_for_key("External Spool", trays) is None
+
+
+def test_filament_cost_uses_price_per_type_and_spool_size():
+    trays = {"t2": {"ams": "3P", "slot": 2}, "t3": {"ams": "3P", "slot": 3}}
+    spools = {"t2": {"fid": "GFA01", "type": "PLA Matte", "color": "Bone White", "size_g": 1000},
+              "t3": {"fid": "GFU02", "type": "TPU", "color": "Black", "size_g": 500}}
+    out = costs.filament_cost({"AMS 3P Tray 2": 100, "AMS 3P Tray 3": 50}, trays, spools, {"GFU02": 40}, 25)
+    assert round(out["eur"], 2) == 6.50          # 100 g × 25/1000 + 50 g × 40/500
+    assert out["grams"] == 150
+    assert [s["fid"] for s in out["spools"]] == ["GFA01", "GFU02"]
+
+
+def test_unmatched_weight_key_uses_default_price():
+    out = costs.filament_cost({"External Spool": 200}, {}, {}, {}, 25)
+    assert round(out["eur"], 2) == 5.00
+    assert out["spools"][0]["fid"] is None
+
+
+def test_failed_print_counts_progress_share():
+    trays = {"t2": {"ams": "3P", "slot": 2}}
+    spools = {"t2": {"fid": "GFA01", "type": "PLA Matte", "color": "Bone White", "size_g": 1000}}
+    out = costs.filament_cost({"AMS 3P Tray 2": 100}, trays, spools, {}, 25, share=0.4)
+    assert out["grams"] == 40 and round(out["eur"], 2) == 1.00
+
+
+def test_advance_starts_counts_and_finishes():
+    run, done = costs.advance(None, "idle", "running", "2026-12-17T10:00:00", 120, 0.30)
+    assert run["start"] == "2026-12-17T10:00:00" and done is None
+    assert round(run["kwh"], 6) == 0.002 and round(run["power_eur"], 6) == 0.0006
+    run, done = costs.advance(run, "running", "running", "2026-12-17T10:01:00", 120, 0.30)
+    assert round(run["kwh"], 4) == 0.004
+    run, done = costs.advance(run, "running", "finish", "2026-12-17T10:02:00", 120, 0.30)
+    assert run is None and round(done["kwh"], 4) == 0.004 and done["outcome"] == "finish"
+    assert done["end"] == "2026-12-17T10:02:00"
+
+
+def test_restart_mid_print_keeps_run_and_finishes_once():
+    run = {"start": "2026-12-17T10:00:00", "kwh": 0.5, "power_eur": 0.15}
+    run, done = costs.advance(run, "running", "unavailable", "t", 120, 0.30)
+    assert run["kwh"] == 0.5 and done is None
+    run, done = costs.advance(run, "unavailable", "finish", "t", 120, 0.30)
+    assert done is not None and done["kwh"] == 0.5     # finish after unavailable still closes a stored run
+    run2, done2 = costs.advance(run, "unavailable", "finish", "t", 120, 0.30)
+    assert run2 is None and done2 is None               # no run left: a repeated "finish" does nothing
+
+
+def test_finish_without_run_does_nothing():
+    assert costs.advance(None, "running", "finish", "t", 120, 0.30) == (None, None)
+
+
+def test_no_start_from_unavailable():
+    # After a restart the printer may report "running" straight from unavailable for a print we
+    # never saw start: plan rule = no start from IGNORE.
+    assert costs.advance(None, "unavailable", "running", "t", 120, 0.30) == (None, None)
