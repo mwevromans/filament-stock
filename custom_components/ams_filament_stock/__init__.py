@@ -40,6 +40,7 @@ from .const import (
     SYNC_SECONDS,
     URL_BASE,
 )
+from .costs import ams_key
 from .logic import norm_hex, step, tray_grams
 from .print_costs import PrintCosts
 
@@ -98,6 +99,17 @@ def _ams_label(hass: HomeAssistant, entity_ids: list[str]) -> dict[str, str]:
     return labels
 
 
+def _ams_keys(hass: HomeAssistant, entity_ids: list[str]) -> dict[str, str | None]:
+    """Tray sensor → how print_weight names its AMS ('1', '3P'), from ha-bambulab's device name."""
+    ents, devs = er.async_get(hass), dr.async_get(hass)
+    out = {}
+    for eid in entity_ids:
+        ent = ents.async_get(eid)
+        dev = devs.async_get(ent.device_id) if ent and ent.device_id else None
+        out[eid] = ams_key(dev.name) if dev else None
+    return out
+
+
 def read_trays(hass: HomeAssistant) -> tuple[list[dict], set[str], dict[str, dict]]:
     """The AMS trays, found by their tray_uuid attribute.
 
@@ -146,7 +158,7 @@ class FilamentStock:
         self.data: dict[str, Any] = {"spools": [], "started": False, "written_off": []}
         self.last_unexpected: dict | None = None
         self.where: dict[str, dict] = {}  # uuid → {ams, slot} for spools in an AMS at the last run
-        self.trays: dict[str, dict] = {}  # tray entity → {ams, slot, uuid, size_g} at the last run
+        self.trays: dict[str, dict] = {}  # tray entity → {ams, key, slot, uuid, size_g} at the last run
         self.tray_entities: set[str] = set()  # every available tray sensor (also empty / no RFID / external)
         self.costs: PrintCosts | None = None  # set when print costs are turned on
         self._listeners: list[Callable[[], None]] = []
@@ -174,8 +186,10 @@ class FilamentStock:
         changed = out != self.data or where != self.where
         self.where = where
         self.tray_entities = available
+        keys = _ams_keys(self.hass, [sl["entity"] for sl in slots])
         self.trays = {
-            sl["entity"]: {"ams": where[sl["uuid"]]["ams"], "slot": sl["slot"], "uuid": sl["uuid"], "size_g": sl["size_g"]}
+            sl["entity"]: {"ams": where[sl["uuid"]]["ams"], "key": keys.get(sl["entity"]), "slot": sl["slot"],
+                           "uuid": sl["uuid"], "size_g": sl["size_g"]}
             for sl in slots
         }
         if out != self.data:

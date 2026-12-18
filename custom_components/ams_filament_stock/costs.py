@@ -16,7 +16,7 @@ IGNORE = {"unavailable", "unknown", "offline", ""}
 # Rough average power while printing, per printer model (W). An estimate, not a meter.
 WATTS: dict[str, int] = {
     "A1 mini": 60, "A1": 90, "P1P": 110, "P1S": 110, "P2S": 120,
-    "X1": 130, "X1C": 130, "X1E": 140, "H2D": 180, "H2S": 160,
+    "X1": 130, "X1C": 130, "X1E": 140, "H2D": 180, "H2S": 160, "P3C": 150,
 }
 DEFAULT_WATTS = 120
 FULL_G = 1000
@@ -34,14 +34,23 @@ def minute_price(value: Any, fallback: float) -> float:
         return fallback
 
 
+def ams_key(device_name: str | None) -> str | None:
+    """What print_weight calls an AMS, from ha-bambulab's device name: '<printer>_AMS_1' → '1',
+    '<printer>_AMS_3P' → '3P'."""
+    m = re.match(r"^.*AMS[_ ](.+)$", device_name or "")
+    return m.group(1).strip() if m else None
+
+
 def tray_for_key(key: str, trays: dict[str, dict]) -> str | None:
-    """'AMS 3P Tray 2' (a print_weight attribute) → the tray entity with that AMS and slot."""
+    """'AMS 3P Tray 2' or 'AMS 1 Tray 2' (a print_weight attribute) → the tray entity with that AMS
+    and slot. Numbered AMS units match on their key from the device name, rack units on either."""
     m = re.match(r"^AMS (.+) Tray (\d+)$", key.strip(), re.IGNORECASE)
     if not m:
         return None
     ams, slot = m.group(1).strip().lower(), int(m.group(2))
     for entity, t in trays.items():
-        if str(t.get("ams", "")).lower() == ams and t.get("slot") == slot:
+        names = {str(t.get("ams", "")).lower(), str(t.get("key") or "").lower()}
+        if ams in names and t.get("slot") == slot:
             return entity
     return None
 

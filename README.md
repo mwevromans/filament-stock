@@ -184,7 +184,7 @@ Prices per type are optional: when print costs are on, the **+** screen of the c
 
 **How it's calculated**
 - **Filament:** ha-bambulab reports the grams per AMS tray for each print. Each tray's spool → its type → price per roll ÷ spool size (the tray's `tray_weight`, usually 1000 g). Multi-colour prints are split automatically. A failed print counts the share that was printed.
-- **Electricity:** an estimate, not a meter: the average power of your printer model × the print time × the price *of that minute*. Values used: A1 mini 60 W, A1 90 W, P1P/P1S 110 W, P2S 120 W, X1/X1C 130 W, X1E 140 W, H2S 160 W, H2D 180 W, other models 120 W.
+- **Electricity:** an estimate, not a meter: the average power of your printer model × the print time × the price *of that minute*. Values used: A1 mini 60 W, A1 90 W, P1P/P1S 110 W, P2S 120 W, X1/X1C 130 W, X1E 140 W, P3C 150 W, H2S 160 W, H2D 180 W, other models 120 W.
 
 **What you get**
 

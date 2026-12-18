@@ -12,7 +12,8 @@ _spec.loader.exec_module(costs)
 
 def test_printer_watts_known_and_default():
     assert costs.printer_watts("P1S") == 110
-    assert costs.printer_watts("P3C") == costs.DEFAULT_WATTS
+    assert costs.printer_watts("P3C") == 150          # measured with a plug, 18-12
+    assert costs.printer_watts("Q9") == costs.DEFAULT_WATTS
     assert costs.printer_watts(None) == costs.DEFAULT_WATTS
 
 
@@ -81,3 +82,20 @@ def test_minute_price_falls_back():
     assert costs.minute_price("0.27", 0.30) == 0.27
     assert costs.minute_price("unavailable", 0.30) == 0.30
     assert costs.minute_price(None, 0.30) == 0.30
+
+
+def test_ams_key_from_device_name():
+    # ha-bambulab names AMS devices <printer>_AMS_<n> (numbered units) or _AMS_<model> (rack).
+    assert costs.ams_key("P3C_33189A01B690700086_AMS_1") == "1"
+    assert costs.ams_key("P3C_33189A01B690700086_AMS_3P") == "3P"
+    assert costs.ams_key("AMS_2") == "2"
+    assert costs.ams_key(None) is None
+    assert costs.ams_key("Kitchen shelf") is None
+
+
+def test_tray_for_key_matches_numbered_ams():
+    # print_weight says "AMS 1 Tray 1" for a numbered AMS unit, whatever its model label is.
+    trays = {"sensor.p_ams_2pro_tray_1": {"ams": "2 Pro", "key": "1", "slot": 1},
+             "sensor.p_ams_3p_tray_1": {"ams": "3P", "key": "3P", "slot": 1}}
+    assert costs.tray_for_key("AMS 1 Tray 1", trays) == "sensor.p_ams_2pro_tray_1"
+    assert costs.tray_for_key("AMS 3P Tray 1", trays) == "sensor.p_ams_3p_tray_1"
