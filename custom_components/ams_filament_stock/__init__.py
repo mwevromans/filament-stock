@@ -40,7 +40,7 @@ from .const import (
     SYNC_SECONDS,
     URL_BASE,
 )
-from .logic import norm_hex, step
+from .logic import norm_hex, step, tray_grams
 from .print_costs import PrintCosts
 
 _LOGGER = logging.getLogger(__name__)
@@ -94,7 +94,7 @@ def _ams_label(hass: HomeAssistant, entity_ids: list[str]) -> dict[str, str]:
             st = hass.states.get(eid)
             m = re.search(r"AMS (.+?) Tray \d+$", str(st.attributes.get("friendly_name", ""))) if st else None
             name = m.group(1) if m else ""
-        labels[eid] = re.sub(r"^AMS\s*", "", name)
+        labels[eid] = re.sub(r"^AMS[\s_]*", "", name)
     return labels
 
 
@@ -116,20 +116,17 @@ def read_trays(hass: HomeAssistant) -> tuple[list[dict], set[str], dict[str, dic
         uuid = str(a.get("tray_uuid") or "")
         if a.get("empty") is True or not uuid.replace("0", "") or not a.get("filament_id"):
             continue
-        remain = a.get("remain")
-        weight = a.get("remaining_weight_g")
         try:
             size_g = float(a.get("tray_weight") or 0)
         except (TypeError, ValueError):
             size_g = 0.0
-        known = a.get("remain_enabled") is True and isinstance(remain, (int, float)) and remain >= 0
         slots.append({
             "uuid": uuid,
             "fid": a.get("filament_id"),
             "type": str(a.get("name") or "").removeprefix("Bambu "),
             "hex": a.get("color"),
             "color": a.get("color_name"),
-            "g": round(weight) if known and isinstance(weight, (int, float)) else None,
+            "g": tray_grams(a),
             "entity": st.entity_id,
             "slot": a.get("slot"),
             "size_g": size_g if size_g > 0 else 1000.0,

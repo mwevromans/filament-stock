@@ -18,6 +18,25 @@ KEEP_WRITTEN_OFF = 50
 FULL_G = 1000
 
 
+def tray_grams(a: dict) -> int | None:
+    """Grams left on a tray's spool, or None when the AMS doesn't estimate it.
+
+    ha-bambulab 3.0+ reports remaining_weight_g; older versions only the percentage
+    remain, so then: remain % × the spool size (tray_weight, default 1000 g).
+    """
+    remain = a.get("remain")
+    if a.get("remain_enabled") is not True or not isinstance(remain, (int, float)) or remain < 0:
+        return None
+    weight = a.get("remaining_weight_g")
+    if isinstance(weight, (int, float)):
+        return round(weight)
+    try:
+        size = float(a.get("tray_weight") or 0)
+    except (TypeError, ValueError):
+        size = 0.0
+    return round(remain * (size if size > 0 else FULL_G) / 100)
+
+
 def norm_hex(h: Any) -> str:
     """Colour as #RRGGBB: upper case, no alpha channel."""
     return ("#" + str(h).replace("#", "")[:6]).upper()

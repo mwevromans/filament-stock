@@ -296,3 +296,20 @@ def test_sealed_goes_before_ordered():
 def test_old_plain_uuid_written_off_list_is_accepted():
     out = step(written_off=["U1"], action={"action": "sync"}, slots=[slot(uuid="U1", g=5, entity="p3_1")])
     assert out["written_off"] == [{"uuid": "U1", "slot": None}]
+
+
+def test_tray_grams_uses_remaining_weight_when_there():
+    a = {"remain_enabled": True, "remain": 73, "remaining_weight_g": 738.0, "tray_weight": "1000"}
+    assert logic.tray_grams(a) == 738
+
+
+def test_tray_grams_falls_back_to_percent_for_older_ha_bambulab():
+    # ha-bambulab before 3.0 has no remaining_weight_g: remain % × spool size.
+    assert logic.tray_grams({"remain_enabled": True, "remain": 58, "tray_weight": "1000"}) == 580
+    assert logic.tray_grams({"remain_enabled": True, "remain": 50, "tray_weight": "500"}) == 250
+    assert logic.tray_grams({"remain_enabled": True, "remain": 7}) == 70
+
+
+def test_tray_grams_unknown_when_estimate_is_off():
+    assert logic.tray_grams({"remain_enabled": False, "remain": 100, "remaining_weight_g": 1000.0}) is None
+    assert logic.tray_grams({"remain_enabled": True, "remain": -1, "tray_weight": "1000"}) is None
