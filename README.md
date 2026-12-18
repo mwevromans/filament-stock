@@ -1,6 +1,6 @@
 # Filament stock for Home Assistant + Bambu Lab AMS
 
-A Home Assistant integration that keeps a filament stock list up to date from your Bambu Lab AMS, with a card to view and edit it. It tracks sealed spools on the shelf, open spools in or next to the AMS, and spools still on order.
+A Home Assistant integration that keeps a filament stock list up to date from your Bambu Lab AMS, with a card to view and edit it. It tracks sealed spools on the shelf, open spools in or next to the AMS, and spools still on order. Optionally it also works out what each print cost.
 
 ![Tiles view](images/hero.png)
 
@@ -18,6 +18,7 @@ Install it from the Marketplace (HACS), add the integration and put the card on 
 - **Ordered spools** show up under *On the way* and don't count towards stock. Tap *Arrived* when the parcel comes in.
 - **Spools without a chip** (other brands, external spool holder) can be added and corrected by hand.
 - **Several AMS units** are picked up automatically. The card shows which AMS and slot a spool is in, for example `AMS 2 Pro · 4`.
+- **Print costs, if you want them** (off by default): filament per spool plus an electricity estimate for every print, no energy meter needed. See [Print costs](#print-costs-optional).
 - **English and Dutch.** The card follows the language of your Home Assistant user.
 
 | Shelf view | List view |
@@ -70,6 +71,7 @@ Click the button above. If it doesn't work, do it by hand:
    - **Notify when a spool wasn't in stock:** on or off.
    - **Notify action:** where that message goes, for example `notify.mobile_app_your_phone`. Leave it empty for a notification inside Home Assistant.
    - **Write off at:** an open spool at this weight or less counts as empty (default 10 g).
+   - **Track print costs:** off by default. Turn it on and a second screen asks for your prices; see [Print costs](#print-costs-optional).
 
 Within a minute, the spools that are in your AMS right now are added as *open*, without notifications. `sensor.filament_stock` shows how many spools you have.
 
@@ -121,6 +123,8 @@ The integration adds a device **Filament stock** with:
 | `sensor.filament_stock_spools_in_ams` | Spools sitting in an AMS right now |
 | `sensor.filament_stock_total_filament` | Total filament in stock, in kg (sealed spools count as 1 kg) |
 | `button.filament_stock_all_arrived` | All ordered spools arrived |
+
+With print costs on, three cost sensors are added; see [Print costs](#print-costs-optional).
 
 ## Everyday use
 
