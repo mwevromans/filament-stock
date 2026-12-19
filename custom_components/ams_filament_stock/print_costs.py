@@ -24,7 +24,7 @@ from .const import (
     DOMAIN,
     EVENT_PRINT_FINISHED,
 )
-from .costs import ACTIVE, advance, filament_cost, minute_price, printer_watts
+from .costs import ACTIVE, advance, filament_cost, minute_price, printer_watts, remember, with_remembered
 
 if TYPE_CHECKING:
     from . import FilamentStock
@@ -84,7 +84,7 @@ class PrintCosts:
 
     # --- the minute tick ----------------------------------------------------------------------
     def _printers(self, stock: FilamentStock) -> dict[str, dict]:
-        """Printer device id → {model, print_status, print_weight, print_progress, subtask_name}.
+        """Printer device id → {model, trays, print_status, print_weight, print_progress, subtask_name}.
 
         A printer is the via_device of an AMS with a tray sensor, or the device of a tray sensor
         itself (the external spool sits on the printer). Uses every available tray sensor, so
@@ -95,15 +95,17 @@ class PrintCosts:
             ent = ents.async_get(entity)
             ams = devs.async_get(ent.device_id) if ent and ent.device_id else None
             pid = (ams.via_device_id or ams.id) if ams else None
-            if not pid or pid in printers:
+            if not pid:
                 continue
-            p = {"model": (devs.async_get(pid) or ams).model}
+            if pid in printers:
+                printers[pid]["trays"].add(entity)
+                continue
+            p = {"model": (devs.async_get(pid) or ams).model, "trays": {entity}}
             for e in er.async_entries_for_device(ents, pid):
                 if e.translation_key in _KEYS:
                     p[e.translation_key] = e.entity_id
-            if "print_status" in p:
-                printers[pid] = p
-        return printers
+            printers[pid] = p
+        return {pid: p for pid, p in printers.items() if "print_status" in p}
 
     def _state(self, entity_id: str | None) -> Any:
         st = self.hass.states.get(entity_id) if entity_id else None
@@ -118,16 +120,22 @@ class PrintCosts:
     def _progress(self, p: dict) -> float:
         return max(0.0, min(1.0, minute_price(self._state(p.get("print_progress")), 0.0) / 100))
 
-    def _filament(self, stock: FilamentStock, p: dict, share: float) -> dict:
+    def _trays(self, stock: FilamentStock, p: dict) -> tuple[dict, dict]:
+        """This printer's trays now, and the spool in each (only trays with a known spool)."""
         by_uuid = {s.get("uuid"): s for s in stock.data["spools"] if s.get("uuid")}
+        trays = {e: t for e, t in stock.trays.items() if e in p["trays"]}
         spool_by_tray = {}
-        for entity, t in stock.trays.items():
+        for entity, t in trays.items():
             s = by_uuid.get(t["uuid"])
             if s:
                 spool_by_tray[entity] = {"fid": s["fid"], "type": s["type"], "color": s.get("color"), "size_g": t["size_g"]}
+        return trays, spool_by_tray
+
+    def _filament(self, stock: FilamentStock, p: dict, share: float, run: dict | None) -> dict:
+        trays, spool_by_tray = with_remembered(run, *self._trays(stock, p))
         opts = self.entry.options
         return filament_cost(
-            self._grams(p), stock.trays, spool_by_tray, self.data["prices"],
+            self._grams(p), trays, spool_by_tray, self.data["prices"],
             float(opts.get(CONF_DEFAULT_PRICE, DEFAULT_PRICE)), share,
         )
 
@@ -143,6 +151,8 @@ class PrintCosts:
             status = self._state(p["print_status"])
             before = self.data["runs"].get(pid)
             run, done = advance(before, self.data["prev"].get(pid), status, now, printer_watts(p["model"]), price)
+            if run and str(status).lower() in ACTIVE:
+                run = remember(run, *self._trays(stock, p))
             if status not in (None, "unavailable", "unknown"):
                 self.data["prev"][pid] = str(status).lower()
             if run is None:
@@ -153,7 +163,7 @@ class PrintCosts:
             if done:
                 self._finish(stock, p, done)
             if run and str(status).lower() in ACTIVE:
-                fil = self._filament(stock, p, self._progress(p))
+                fil = self._filament(stock, p, self._progress(p), run)
                 current = (current or 0.0) + run["power_eur"] + fil["eur"]
         if current != self.current_eur:
             self.current_eur = current
@@ -163,7 +173,7 @@ class PrintCosts:
 
     def _finish(self, stock: FilamentStock, p: dict, run: dict) -> None:
         share = 1.0 if run["outcome"] == "finish" else self._progress(p)
-        fil = self._filament(stock, p, share)
+        fil = self._filament(stock, p, share, run)
         try:
             minutes = round((datetime.fromisoformat(run["end"]) - datetime.fromisoformat(run["start"])).total_seconds() / 60)
         except ValueError:

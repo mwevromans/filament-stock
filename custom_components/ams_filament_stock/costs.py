@@ -81,6 +81,23 @@ def filament_cost(
     return {"eur": total_eur, "grams": total_g, "spools": spools}
 
 
+def remember(run: dict, trays: dict[str, dict], spool_by_tray: dict[str, dict]) -> dict:
+    """Add the trays that hold a known spool this minute to the run, so a spool that is
+    reloaded, unread or switched away before the end still gets its grams."""
+    seen = {e: {k: t[k] for k in ("ams", "key", "slot") if k in t} for e, t in trays.items() if e in spool_by_tray}
+    return {
+        **run,
+        "trays": {**run.get("trays", {}), **seen},
+        "spools": {**run.get("spools", {}), **{e: spool_by_tray[e] for e in seen}},
+    }
+
+
+def with_remembered(run: dict | None, trays: dict[str, dict], spool_by_tray: dict[str, dict]) -> tuple[dict, dict]:
+    """Trays and spools for the cost: what the run remembered, overruled by what is there now."""
+    run = run or {}
+    return {**run.get("trays", {}), **trays}, {**run.get("spools", {}), **spool_by_tray}
+
+
 def advance(
     run: dict | None, prev: str | None, status: str | None, now_iso: str, watts: int, eur_per_kwh: float
 ) -> tuple[dict | None, dict | None]:

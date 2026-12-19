@@ -99,3 +99,23 @@ def test_tray_for_key_matches_numbered_ams():
              "sensor.p_ams_3p_tray_1": {"ams": "3P", "key": "3P", "slot": 1}}
     assert costs.tray_for_key("AMS 1 Tray 1", trays) == "sensor.p_ams_2pro_tray_1"
     assert costs.tray_for_key("AMS 3P Tray 1", trays) == "sensor.p_ams_3p_tray_1"
+
+
+def test_remember_keeps_the_spool_a_tray_had_during_the_print():
+    # Spool reloaded mid-print: at the end the tray is empty or unread ("?"), so it is no
+    # longer in the current trays. The spool seen while printing still gets the grams.
+    gold = {"fid": "GFA06", "type": "PLA Silk+", "color": "Gold", "size_g": 1000}
+    run = {"start": "t", "kwh": 0.0, "power_eur": 0.0}
+    run = costs.remember(run, {"t4": {"ams": "2 Pro", "key": "1", "slot": 4, "uuid": "u", "size_g": 1000}}, {"t4": gold})
+    run = costs.remember(run, {}, {})                       # later minute: tray 4 unread
+    trays, spools = costs.with_remembered(run, {}, {})
+    out = costs.filament_cost({"AMS 1 Tray 4": 48.7}, trays, spools, {"GFA06": 30}, 25)
+    assert out["spools"][0]["fid"] == "GFA06" and round(out["eur"], 2) == 1.46
+
+
+def test_current_tray_wins_over_remembered():
+    old = {"fid": "GFA01", "type": "PLA Matte", "color": "Black", "size_g": 1000}
+    new = {"fid": "GFA06", "type": "PLA Silk+", "color": "Gold", "size_g": 1000}
+    run = costs.remember({}, {"t4": {"ams": "2 Pro", "key": "1", "slot": 4}}, {"t4": old})
+    trays, spools = costs.with_remembered(run, {"t4": {"ams": "2 Pro", "key": "1", "slot": 4}}, {"t4": new})
+    assert spools["t4"]["fid"] == "GFA06"
