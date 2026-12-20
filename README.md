@@ -102,7 +102,7 @@ That's it. 🎉
 | `compact` | `false` | Only for `tiles`: smaller tiles in one grid, no type headings. Nice for a wall tablet. |
 | `title` | `Filament` | The card heading. |
 | `language` | your HA language | `en` or `nl`. Only needed to show the card in another language than your Home Assistant user. |
-| `entity` | `sensor.filament_stock` | Only needed if you renamed the sensor. |
+| `entity` | found by itself | The stock sensor. Only needed if you have more than one. |
 
 ```yaml
 type: custom:ams-filament-stock-card
@@ -251,7 +251,7 @@ Version 2.0 has a new internal name (`ams_filament_stock` instead of `filament_s
 Refresh the browser (Ctrl+F5). In the phone app, go to **Settings → Companion app → Debugging → Reset frontend cache**. Also check that the integration is added (step 3).
 
 **The card says "Filament stock not available".**
-The integration isn't loaded. Look at **Settings → Devices & services → Filament stock** and **Settings → System → Logs**.
+The card can't find the stock sensor. Since 2.1.4 it finds it even when it isn't called `sensor.filament_stock` (that name can be taken by another integration). Still there? Then the integration isn't loaded: look at **Settings → Devices & services → Filament stock** and **Settings → System → Logs**. Refresh the browser after updating (Ctrl+F5).
 
 **My spool in the AMS is not picked up.**
 Only spools with a Bambu RFID tag are tracked automatically. Check the tray sensor: `tray_uuid` must not be all zeros.

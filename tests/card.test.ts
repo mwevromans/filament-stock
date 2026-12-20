@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 // @ts-expect-error plain JS module
-import { group, colorName, amsPlaces, amsLabel, counts, weight, byWeight, normHex, split } from "../custom_components/ams_filament_stock/www/ams-filament-stock-card.js";
+import { group, colorName, amsPlaces, amsLabel, counts, weight, byWeight, normHex, split, stockEntity } from "../custom_components/ams_filament_stock/www/ams-filament-stock-card.js";
 
 const cat = [{ fid: "GFA00", type: "PLA", hex: "#000000", cols: ["#000000"], name: "Black", code: "10101" }];
 const sp = (o: any) => ({ id: "x", fid: "GFA00", type: "PLA", hex: "#000000", color: "Black", status: "sealed", uuid: "", g: 1000, since: "", ...o });
@@ -124,5 +124,13 @@ describe("print costs in the card", () => {
     const { money, TEXTS } = await import("../custom_components/ams_filament_stock/www/ams-filament-stock-card.js");
     expect(money(2.65, "USD", TEXTS.en)).toBe("2.65 USD");
     expect(money(2.65, "EUR", TEXTS.nl)).toBe("€ 2,65");
+  });
+  it("stockEntity finds the stock sensor when its ID is not sensor.filament_stock", () => {
+    const ours = { state: "3", attributes: { spools: [], written_off: [] } };
+    const other = { state: "5", attributes: { unit_of_measurement: "g" } };   // another integration took the name
+    expect(stockEntity({ "sensor.filament_stock": other, "sensor.filament_stock_2": ours })).toBe("sensor.filament_stock_2");
+    expect(stockEntity({ "sensor.filament_stock": ours, "sensor.x": ours })).toBe("sensor.filament_stock");
+    expect(stockEntity({ "sensor.filament_stock": other }, "sensor.mine")).toBe("sensor.mine");   // YAML entity wins
+    expect(stockEntity({})).toBe("sensor.filament_stock");                                         // nothing found: the default
   });
 });

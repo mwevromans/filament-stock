@@ -66,6 +66,15 @@ export const colorName = (catalog, fid, hex, fallback) => {
   return k ? k.name : fallback;
 };
 
+// The stock sensor: the YAML entity if set, else sensor.filament_stock, else any sensor that looks like
+// ours (spools + written_off). Its ID differs when sensor.filament_stock was already taken.
+const isStock = (st) => !!st && !!st.attributes && Array.isArray(st.attributes.spools) && "written_off" in st.attributes;
+export const stockEntity = (states, configured) => {
+  if (configured) return configured;
+  if (isStock(states["sensor.filament_stock"])) return "sensor.filament_stock";
+  return Object.keys(states).find((id) => id.startsWith("sensor.") && isStock(states[id])) || "sensor.filament_stock";
+};
+
 // uuid → {ams, slot}, from the sensor's "ams" attribute (the integration knows where each spool sits).
 export const amsPlaces = (attr) => new Map(Object.entries((attr && attr.ams) || {}));
 
@@ -317,11 +326,12 @@ class FilamentStockCard extends Base {
     this._config = {
       view,
       compact: config.compact === true,
-      entity: config.entity || "sensor.filament_stock",
+      entity: config.entity || null,
       title: config.title || "Filament",
       language: config.language || null, // nl or en; default: the HA user's language
     };
     this._key0 = null;
+    this._entity = null;
     if (this._hass) this.hass = this._hass;
   }
 
@@ -329,7 +339,8 @@ class FilamentStockCard extends Base {
     this._hass = h;
     if (!this._config) return;
     // Only the stock sensor matters; HA calls this setter on every state change in the house.
-    const st = h.states[this._config.entity];
+    if (!this._entity || !isStock(h.states[this._entity])) this._entity = stockEntity(h.states, this._config.entity);
+    const st = h.states[this._entity];
     const key = st ? st.state + "|" + st.last_updated : "-";
     if (key === this._key0) return;
     this._key0 = key;
@@ -352,7 +363,7 @@ class FilamentStockCard extends Base {
   }
 
   _spools() {
-    const st = this._hass && this._hass.states[this._config.entity];
+    const st = this._hass && this._hass.states[this._entity];
     if (!st || st.state === "unavailable" || st.state === "unknown") return null;
     const sp = st.attributes && st.attributes.spools;
     return Array.isArray(sp) ? sp : null;
@@ -371,7 +382,7 @@ class FilamentStockCard extends Base {
       const { stock, ordered } = split(spools);
       this._groups = group(stock, this._catalog, this._ams);
       this._ordered = byWeight(group(ordered, this._catalog, new Map()));
-      this._costs = (this._hass.states[this._config.entity].attributes || {}).costs || null;
+      this._costs = (this._hass.states[this._entity].attributes || {}).costs || null;
       body = this._header(stock, ordered.length) + (this._adding ? this._addPanel() : this._costPart() + this._overview() + this._onTheWay());
     }
     this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card lang="${t === TEXTS.nl ? "nl" : "en"}">${body}</ha-card>`;
