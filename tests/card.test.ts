@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 // @ts-expect-error plain JS module
-import { group, colorName, amsPlaces, amsLabel, counts, weight, byWeight, normHex, split, stockEntity } from "../custom_components/ams_filament_stock/www/ams-filament-stock-card.js";
+import { group, colorName, amsPlaces, amsLabel, counts, weight, byWeight, normHex, split, stockEntity, refillSpool, TEXTS } from "../custom_components/ams_filament_stock/www/ams-filament-stock-card.js";
 
 const cat = [{ fid: "GFA00", type: "PLA", hex: "#000000", cols: ["#000000"], name: "Black", code: "10101" }];
 const sp = (o: any) => ({ id: "x", fid: "GFA00", type: "PLA", hex: "#000000", color: "Black", status: "sealed", uuid: "", g: 1000, since: "", ...o });
@@ -132,5 +132,17 @@ describe("print costs in the card", () => {
     expect(stockEntity({ "sensor.filament_stock": ours, "sensor.x": ours })).toBe("sensor.filament_stock");
     expect(stockEntity({ "sensor.filament_stock": other }, "sensor.mine")).toBe("sensor.mine");   // YAML entity wins
     expect(stockEntity({})).toBe("sensor.filament_stock");                                         // nothing found: the default
+  });
+  it("group counts refills among sealed and ordered", () => {
+    const g = group([sp({ refill: true }), sp({}), sp({ status: "ordered", refill: true })], cat, new Set());
+    expect(g[0].colors[0]).toMatchObject({ sealed: 2, ordered: 1, refills: 2 });
+  });
+  it("counts shows refills only when switched on", () => {
+    const k = { sealed: 2, open: 1, refills: 1 };
+    expect(counts(k, TEXTS.nl)).toBe("2 dicht · 1 open");
+    expect(counts(k, TEXTS.nl, true)).toBe("2 dicht (1 refill) · 1 open");
+  });
+  it("refillSpool draws a dashed spool outline", () => {
+    expect(refillSpool("#C12E1F", 40)).toContain("stroke-dasharray");
   });
 });

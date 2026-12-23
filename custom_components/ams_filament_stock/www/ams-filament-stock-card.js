@@ -22,6 +22,11 @@ export const TEXTS = {
     errFinished: "Writing off failed", errRemove: "Removing failed", errArrived: "Marking as arrived failed", errAdd: "Adding failed",
     printingSoFar: (m) => `Printing: ${m} so far`, lastPrint: (m) => `Last print ${m}`,
     pricePerRoll: "Price per roll (optional)", recentPrints: "Recent prints",
+    emptySpools: "Empty spools", emptyLess: "One empty spool fewer", emptyMore: "One empty spool more",
+    emptyEdit: "Type the number of empty spools", refill: "refill", refillToggle: "Refill",
+    refillAria: "Refill (no spool)", refillChip: "Refill (no spool)",
+    allRefill: "All sealed and ordered: refill", allWithSpool: "All sealed and ordered: with spool",
+    errRefill: "Changing refill failed", errEmpty: "Changing empty spools failed",
   },
   nl: {
     sealed: "dicht", open: "open", ordered: "besteld", spools: "spoelen", onWay: "onderweg",
@@ -39,6 +44,11 @@ export const TEXTS = {
     errFinished: "Afschrijven mislukt", errRemove: "Eraf halen mislukt", errArrived: "Binnen zetten mislukt", errAdd: "Toevoegen mislukt",
     printingSoFar: (m) => `Bezig: tot nu ${m}`, lastPrint: (m) => `Laatste print ${m}`,
     pricePerRoll: "Prijs per rol (optioneel)", recentPrints: "Recente prints",
+    emptySpools: "Lege spoelen", emptyLess: "Eén lege spoel minder", emptyMore: "Eén lege spoel meer",
+    emptyEdit: "Typ het aantal lege spoelen", refill: "refill", refillToggle: "Refill",
+    refillAria: "Refill (zonder spoel)", refillChip: "Refill (zonder spoel)",
+    allRefill: "Alle dichte en bestelde: refill", allWithSpool: "Alle dichte en bestelde: met spoel",
+    errRefill: "Refill aanpassen mislukt", errEmpty: "Lege spoelen aanpassen mislukt",
   },
 };
 export const texts = (lang) => (String(lang || "").startsWith("nl") ? TEXTS.nl : TEXTS.en);
@@ -99,7 +109,7 @@ export const group = (spools, catalog, ams) => {
       t.colors.set(key, {
         fid: s.fid, type, hex, cols: cat ? cat.cols : [hex],
         name: colorName(catalog, s.fid, hex, s.color || hex),
-        spools: [], sealed: 0, open: 0, ordered: 0, openG: 0, totalG: 0, inAms: false, ams: [],
+        spools: [], sealed: 0, open: 0, ordered: 0, refills: 0, openG: 0, totalG: 0, inAms: false, ams: [],
       });
     }
     const k = t.colors.get(key);
@@ -107,6 +117,7 @@ export const group = (spools, catalog, ams) => {
     if (s.status === "sealed") k.sealed++;
     else if (s.status === "ordered") k.ordered++;
     else { k.open++; k.openG += s.g; }
+    if (s.refill && s.status !== "open") k.refills++;
     if (ams.has(s.uuid)) { k.inAms = true; k.ams.push(ams.get(s.uuid)); }
     k.totalG = k.openG + k.sealed * 1000;
   }
@@ -127,8 +138,12 @@ export const split = (spools) => ({
 export const byWeight = (groups) =>
   groups.flatMap((g) => g.colors).sort((a, b) => b.totalG - a.totalG);
 
-export const counts = (k, t = TEXTS.en) =>
-  [k.sealed ? `${k.sealed} ${t.sealed}` : "", k.open ? `${k.open} ${t.open}` : ""].filter(Boolean).join(" · ");
+// refills: show how many of the sealed ones are refills (only with refills switched on).
+export const counts = (k, t = TEXTS.en, refills = false) =>
+  [
+    k.sealed ? `${k.sealed} ${t.sealed}${refills && k.refills ? ` (${k.refills} ${t.refill})` : ""}` : "",
+    k.open ? `${k.open} ${t.open}` : "",
+  ].filter(Boolean).join(" · ");
 
 export const weight = (g, t = TEXTS.en) => {
   if (g < 1000) return `${Math.round(g)} g`;
@@ -207,6 +222,40 @@ const spool = (raw, size, frac = 1, rawCols) => {
 <circle cx="${r}" cy="${r}" r="${inner}" fill="var(--fs-hub)" stroke="${edge(0.6)}" stroke-opacity="${eo(".4")}"/></svg>`;
 };
 
+// Refill: a smaller coil without hub, inside a dashed circle where the spool would be.
+export const refillSpool = (raw, size, rawCols) => {
+  const hex = normHex(raw);
+  const cols = rawCols && rawCols.map(normHex);
+  const r = size / 2;
+  let defs = "";
+  let paint = hex;
+  if (cols && cols.length > 1) {
+    const id = "fr" + ++spoolCounter;
+    const stops = cols
+      .map((c, i) => `<stop offset="${i / cols.length}" stop-color="${c}"/><stop offset="${(i + 1) / cols.length}" stop-color="${c}"/>`)
+      .join("");
+    defs = `<defs><linearGradient id="${id}">${stops}</linearGradient></defs>`;
+    paint = `url(#${id})`;
+  }
+  const inner = r * 0.34, outer = r * 0.75;
+  const lum = luminance(hex);
+  const faint = lum < 0.15 || lum > 0.85;
+  const edge = faint ? "var(--fs-muted)" : darker(hex, 0.7);
+  const dash = Math.max(1.5, size / 14).toFixed(1);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">${defs}
+<circle cx="${r}" cy="${r}" r="${r * 0.94}" fill="none" stroke="var(--fs-muted)" stroke-opacity=".7" stroke-width="${Math.max(1, size / 30).toFixed(1)}" stroke-dasharray="${dash} ${dash}"/>
+<circle cx="${r}" cy="${r}" r="${(inner + outer) / 2}" fill="none" stroke="${paint}" stroke-width="${outer - inner}"/>
+<circle cx="${r}" cy="${r}" r="${outer}" fill="none" stroke="${edge}" stroke-opacity=".5"/></svg>`;
+};
+
+// Empty spool: flange and hub, no filament.
+const emptySpool = (size) => {
+  const r = size / 2;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+<circle cx="${r}" cy="${r}" r="${r * 0.94}" fill="var(--fs-chip)" stroke="var(--fs-muted)" stroke-opacity=".6"/>
+<circle cx="${r}" cy="${r}" r="${r * 0.34}" fill="var(--fs-hub)" stroke="var(--fs-muted)" stroke-opacity=".6"/></svg>`;
+};
+
 const STYLE = `
 :host{--fs-fg:var(--primary-text-color);--fs-muted:var(--secondary-text-color);--fs-line:var(--divider-color);
 --fs-chip:var(--secondary-background-color,rgba(127,127,127,.14));--fs-accent:var(--primary-color);
@@ -276,6 +325,15 @@ button:focus-visible,[role=button]:focus-visible{outline:2px solid var(--fs-acce
 .prints div:first-child{border-top:0}.prints span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .price{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:.85rem;color:var(--fs-muted)}
 .price input{width:90px;font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--fs-line);background:var(--card-background-color);color:var(--fs-fg)}
+.es{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:.88rem}
+.es svg{display:block;flex:none}.es .l{flex:1;color:var(--fs-muted)}
+.es .rb{width:32px;height:32px;border-radius:50%;border:1px solid var(--fs-line);background:none;font-size:18px;line-height:1;cursor:pointer}
+.es .rb:disabled{opacity:.4;cursor:default}
+.es .cnt{border:0;background:none;font-size:1rem;font-weight:500;min-width:32px;cursor:pointer;font-variant-numeric:tabular-nums}
+.es input{width:64px;font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--fs-line);background:var(--card-background-color);color:var(--fs-fg)}
+.bs{display:flex;gap:6px}
+.btn[aria-pressed="true"]{background:var(--fs-accent);color:var(--fs-on-accent)}
+.bulk{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .done{border:0;background:var(--fs-accent);color:var(--fs-on-accent);border-radius:8px;padding:8px 16px;font-weight:500;cursor:pointer}
 @media (prefers-reduced-motion:no-preference){.sw em{animation:pop .2s}@keyframes pop{from{transform:scale(.6)}}}
 `;
@@ -303,11 +361,32 @@ class FilamentStockCard extends Base {
     this._costs = null; // the sensor's "costs" attribute; null when print costs are off
     this._showPrints = false;
     this._typedPrice = {}; // fid → price typed in the + screen (kept across re-renders)
+    this._refills = false; // the sensor's refills_enabled
+    this._editEmpty = false; // typing the number of empty spools
+    this._addRefill = (() => {
+      try {
+        return localStorage.getItem("ams_filament_stock.refill") === "1";
+      } catch (e) {
+        return false;
+      }
+    })();
+    this.shadowRoot.addEventListener("change", (e) => {
+      if (e.target.classList && e.target.classList.contains("esin")) this._setEmpty(e.target.value);
+    });
     this.shadowRoot.addEventListener("click", (e) => this._click(e));
     this.shadowRoot.addEventListener("input", (e) => {
       if (e.target.dataset && e.target.dataset.fid) this._typedPrice[e.target.dataset.fid] = e.target.value;
+      if (e.target.classList && e.target.classList.contains("esin")) this._emptyTyped = e.target.value;
     });
     this.shadowRoot.addEventListener("keydown", (e) => {
+      if (e.target.classList && e.target.classList.contains("esin")) {
+        if (e.key === "Enter") e.target.blur(); // blur fires change → saved
+        if (e.key === "Escape") {
+          this._editEmpty = false;
+          this._render();
+        }
+        return;
+      }
       if ((e.key === "Enter" || e.key === " ") && e.target.getAttribute("role") === "button") {
         e.preventDefault();
         this._click(e);
@@ -382,8 +461,11 @@ class FilamentStockCard extends Base {
       const { stock, ordered } = split(spools);
       this._groups = group(stock, this._catalog, this._ams);
       this._ordered = byWeight(group(ordered, this._catalog, new Map()));
-      this._costs = (this._hass.states[this._entity].attributes || {}).costs || null;
-      body = this._header(stock, ordered.length) + (this._adding ? this._addPanel() : this._costPart() + this._overview() + this._onTheWay());
+      const attrs = this._hass.states[this._entity].attributes || {};
+      this._costs = attrs.costs || null;
+      this._refills = attrs.refills_enabled === true;
+      this._empty = Number(attrs.empty_spools) || 0;
+      body = this._header(stock, ordered.length) + this._emptyLine() + (this._adding ? this._addPanel() : this._costPart() + this._overview() + this._onTheWay());
     }
     this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card lang="${t === TEXTS.nl ? "nl" : "en"}">${body}</ha-card>`;
   }
@@ -395,6 +477,32 @@ class FilamentStockCard extends Base {
     const onWay = ordered ? ` · ${ordered} ${t.onWay}` : "";
     return `<div class="ch"><div><b>${esc(this._config.title)}</b><br><span>${spools.length} ${t.spools} · ${sealed} ${t.sealed} · ${weight(total, t)}${onWay}</span></div>
 <button class="plus" data-act="plus" aria-label="${t.addSpools}" aria-pressed="${this._adding}">${this._adding ? "×" : "+"}</button></div>`;
+  }
+
+  // Empty spools: − count +; tap the count to type it. Only with refills switched on.
+  _emptyLine() {
+    if (!this._refills) return "";
+    const t = this._t;
+    const n = this._empty;
+    const count = this._editEmpty
+      ? `<input class="esin" type="number" min="0" max="999" inputmode="numeric" value="${esc(this._emptyTyped ?? n)}" aria-label="${esc(t.emptyEdit)}">`
+      : `<button class="cnt" data-act="editempty" aria-label="${esc(t.emptyEdit)}">${n}</button>`;
+    return `<div class="es">${emptySpool(26)}<span class="l">${t.emptySpools}</span>
+<button class="rb" data-act="emptyless" aria-label="${esc(t.emptyLess)}"${n > 0 ? "" : " disabled"}>−</button>${count}
+<button class="rb" data-act="emptymore" aria-label="${esc(t.emptyMore)}">+</button></div>`;
+  }
+
+  _setEmpty(v) {
+    const n = Math.max(0, Math.min(999, parseInt(String(v), 10) || 0));
+    this._editEmpty = false;
+    this._emptyTyped = undefined;
+    this._call("set_empty_spools", { count: n }, this._t.errEmpty);
+    this._render();
+  }
+
+  // Icon for one sealed or ordered spool: the refill icon when it is a refill.
+  _one(k, s, size, frac) {
+    return this._refills && s.refill && s.status !== "open" ? refillSpool(k.hex, size, k.cols) : spool(k.hex, size, frac, k.cols);
   }
 
   _costPart() {
@@ -444,7 +552,9 @@ class FilamentStockCard extends Base {
       .map((k) => {
         const first = k.spools[0];
         const last = k.spools[k.spools.length - 1];
-        return `<div class="ow">${spool(k.hex, 26, 1, k.cols)}<div class="n">${esc(k.name)}<small>${esc(k.type)} · ${k.ordered} ${t.ordered}</small></div>
+        const icon = this._refills && k.refills === k.ordered ? refillSpool(k.hex, 26, k.cols) : spool(k.hex, 26, 1, k.cols);
+        const ref = this._refills && k.refills ? ` (${k.refills} ${t.refill})` : "";
+        return `<div class="ow">${icon}<div class="n">${esc(k.name)}<small>${esc(k.type)} · ${k.ordered} ${t.ordered}${ref}</small></div>
 <button class="btn" data-act="arrived" data-id="${esc(first.id)}" aria-label="${esc(t.arrivedAria(k.name))}">${t.arrived}</button>
 <button class="btn" data-act="unorder" data-id="${esc(last.id)}" aria-label="${esc(t.unorderAria(k.name))}">−</button></div>`;
       })
@@ -467,7 +577,7 @@ class FilamentStockCard extends Base {
     const t = this._t;
     const line = compact
       ? `${k.sealed ? k.sealed + t.sealedLetter + " " : ""}${k.open ? k.open + t.openLetter : ""}`
-      : `${counts(k, t)}<br>${k.open ? weight(k.openG, t) : k.sealed + " × 1 kg"}`;
+      : `${counts(k, t, this._refills)}<br>${k.open ? weight(k.openG, t) : k.sealed + " × 1 kg"}`;
     return `<div class="tile${active}" ${this._btnAttr(k)}>${badge}${spool(k.hex, compact ? 34 : 44, 1, k.cols)}<div class="n">${esc(k.name)}</div><div class="c">${line}</div></div>`;
   }
 
@@ -479,17 +589,17 @@ class FilamentStockCard extends Base {
         const sealed = s.status === "sealed";
         const ams = this._ams.has(s.uuid);
         const tip = (sealed ? this._t.sealed : weight(s.g, this._t)) + (ams ? ` · ${this._t.inAms} ` + amsLabel([this._ams.get(s.uuid)]) : "");
-        return `<span title="${esc(tip)}"${ams ? ' class="ams"' : ""}>${spool(k.hex, 26, sealed ? 1 : s.g / 1000, k.cols)}</span>`;
+        return `<span title="${esc(tip)}"${ams ? ' class="ams"' : ""}>${this._one(k, s, 26, sealed ? 1 : s.g / 1000)}</span>`;
       })
       .join("");
     const badge = k.inAms ? ` <span class="badge inline">${esc(amsLabel(k.ams))}</span>` : "";
-    return `<div class="sr${active ? " active" : ""}" ${this._btnAttr(k)}><div class="n">${esc(k.name)}${badge}<small>${counts(k, this._t)}</small></div><div class="sp">${rings}</div><div class="g">${weight(k.totalG, this._t)}</div></div>${active ? this._detail(k) : ""}`;
+    return `<div class="sr${active ? " active" : ""}" ${this._btnAttr(k)}><div class="n">${esc(k.name)}${badge}<small>${counts(k, this._t, this._refills)}</small></div><div class="sp">${rings}</div><div class="g">${weight(k.totalG, this._t)}</div></div>${active ? this._detail(k) : ""}`;
   }
 
   _listRow(k) {
     const active = this._key(k) === this._open;
     const badge = k.inAms ? ` <span class="badge inline">${esc(amsLabel(k.ams))}</span>` : "";
-    return `<div class="lr${active ? " active" : ""}" ${this._btnAttr(k)}>${spool(k.hex, 30, 1, k.cols)}<div class="n">${esc(k.name)}${badge}<small>${esc(k.type)} · ${counts(k, this._t)}</small><div class="bar"><i style="width:${Math.min(100, k.totalG / 30)}%"></i></div></div><div class="g">${weight(k.totalG, this._t)}</div></div>${active ? this._detail(k) : ""}`;
+    return `<div class="lr${active ? " active" : ""}" ${this._btnAttr(k)}>${spool(k.hex, 30, 1, k.cols)}<div class="n">${esc(k.name)}${badge}<small>${esc(k.type)} · ${counts(k, this._t, this._refills)}</small><div class="bar"><i style="width:${Math.min(100, k.totalG / 30)}%"></i></div></div><div class="g">${weight(k.totalG, this._t)}</div></div>${active ? this._detail(k) : ""}`;
   }
 
   _detail(k) {
@@ -505,7 +615,10 @@ class FilamentStockCard extends Base {
           : this._sure === s.id
             ? `<button class="btn sure" data-act="finished" data-id="${esc(s.id)}">${t.sure}</button>`
             : `<button class="btn" data-act="sure" data-id="${esc(s.id)}">${t.finished}</button>`;
-        return `<div class="dr">${spool(k.hex, 26, sealed ? 1 : s.g / 1000, k.cols)}<div class="t">${sealed ? t.sealed1kg : t.openW + weight(s.g, t)}${ams}${since}</div>${btn}</div>`;
+        const ref = this._refills && sealed
+          ? `<button class="btn" data-act="refill" data-id="${esc(s.id)}" data-r="${s.refill ? "0" : "1"}" aria-pressed="${!!s.refill}" aria-label="${esc(t.refillAria)}">${t.refillToggle}</button>`
+          : "";
+        return `<div class="dr">${this._one(k, s, 26, sealed ? 1 : s.g / 1000)}<div class="t">${sealed ? t.sealed1kg : t.openW + weight(s.g, t)}${ams}${since}</div><span class="bs">${ref}${btn}</span></div>`;
       })
       .join("");
     return `<div class="detail"><div class="dh"><span>${esc(k.name)} <small>${esc(k.type)}</small></span><button class="close" data-act="close" aria-label="${t.close}">×</button></div>${rows}${this._error ? `<div class="err">${esc(this._error)}</div>` : ""}</div>`;
@@ -542,7 +655,17 @@ class FilamentStockCard extends Base {
     const priceField = this._costs && fid
       ? `<label class="price">${esc(t.pricePerRoll)} <input type="number" min="0" step="0.01" inputmode="decimal" data-fid="${esc(fid)}" value="${esc(this._priceFor(fid))}"></label>`
       : "";
-    return `<div class="th">${t.addSpools}</div><div class="chips">${statusChip("sealed", t.inStock)}${statusChip("ordered", t.orderedChip)}</div>${priceField}<div class="chips">${visible.map(chip).join("")}${more}</div>${grid}
+    const refillChip = this._refills
+      ? `<button class="chipb" data-act="addrefill" aria-pressed="${this._addRefill}">${t.refillChip}</button>`
+      : "";
+    const bulkBtn = (id, r, text) =>
+      this._sure === id
+        ? `<button class="btn sure" data-act="bulk" data-r="${r}">${t.sure} ${text}</button>`
+        : `<button class="btn" data-act="sure" data-id="${id}">${text}</button>`;
+    const bulk = this._refills
+      ? `<div class="bulk">${bulkBtn("bulk-refill", "1", t.allRefill)}${bulkBtn("bulk-spool", "0", t.allWithSpool)}</div>`
+      : "";
+    return `<div class="th">${t.addSpools}</div><div class="chips">${statusChip("sealed", t.inStock)}${statusChip("ordered", t.orderedChip)}${refillChip}</div>${priceField}<div class="chips">${visible.map(chip).join("")}${more}</div>${grid}${bulk}
 <div class="foot"><span>${this._error ? `<span class="err">${esc(this._error)}</span>` : foot}</span><button class="done" data-act="done">${t.done}</button></div>`;
   }
 
@@ -616,10 +739,30 @@ class FilamentStockCard extends Base {
       this._addType = d.t;
     } else if (act === "more") {
       this._more = true;
+    } else if (act === "editempty") {
+      this._editEmpty = true;
+      this._render();
+      const inp = this.shadowRoot.querySelector(".esin");
+      if (inp) inp.focus();
+      return;
+    } else if (act === "emptyless" || act === "emptymore") {
+      this._call("set_empty_spools", { count: Math.max(0, this._empty + (act === "emptymore" ? 1 : -1)) }, this._t.errEmpty);
+    } else if (act === "refill") {
+      this._call("set_refill", { id: d.id, refill: d.r === "1" }, this._t.errRefill);
+    } else if (act === "bulk") {
+      this._call("set_refill", { refill: d.r === "1" }, this._t.errRefill);
+    } else if (act === "addrefill") {
+      this._addRefill = !this._addRefill;
+      try {
+        localStorage.setItem("ams_filament_stock.refill", this._addRefill ? "1" : "0");
+      } catch (e) {
+        /* private mode: just not remembered */
+      }
     } else if (act === "add") {
       const c = this._catalog[Number(d.i)];
       const key = c.code;
       const data = { fid: c.fid, type: c.type, hex: normHex(c.hex), color: c.name, count: 1, status: this._addStatus };
+      if (this._refills) data.refill = this._addRefill;
       const price = parseFloat(String(this._priceFor(c.fid)).replace(",", "."));
       if (this._costs && price >= 0) data.price = price;
       this._call("add", data, this._t.errAdd, () => {
