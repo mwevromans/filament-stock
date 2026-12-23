@@ -24,6 +24,9 @@ add:
       selector: { select: { options: [sealed, ordered] } }
     price:
       selector: { number: { min: 0, max: 1000, step: 0.01, mode: box } }
+    refill:
+      default: false
+      selector: { boolean: }
 finished:
   fields:
     id:
@@ -49,3 +52,15 @@ arrived:
   fields:
     id:
       selector: { text: }
+set_refill:
+  fields:
+    id:
+      selector: { text: }
+    refill:
+      required: true
+      selector: { boolean: }
+set_empty_spools:
+  fields:
+    count:
+      required: true
+      selector: { number: { min: 0, max: 999, mode: box } }

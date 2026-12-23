@@ -17,3 +17,7 @@ CONF_POWER_PRICE_ENTITY = "power_price_entity"
 DEFAULT_PRICE = 25.0
 DEFAULT_POWER_PRICE = 0.30
 EVENT_PRINT_FINISHED = "ams_filament_stock_print_finished"
+# Refills and empty spools (opt-in)
+CONF_REFILLS_ENABLED = "refills_enabled"
+CONF_TRACK_EMPTY = "track_empty_spools"
+CONF_REFILL_FIRST = "refill_first"

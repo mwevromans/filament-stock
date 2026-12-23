@@ -8,13 +8,15 @@
           "notify_enabled": "Melden als een spoel niet op voorraad was",
           "notify": "Meldingsactie",
           "write_off_g": "Afschrijven bij",
-          "costs_enabled": "Printkosten bijhouden"
+          "costs_enabled": "Printkosten bijhouden",
+          "refills_enabled": "Refills en lege spoelen bijhouden"
         },
         "data_description": {
           "notify_enabled": "Zit er een spoel in het AMS die niet als dichte spoel op voorraad stond, dan krijg je een melding. Hij wordt hoe dan ook als open toegevoegd.",
           "notify": "Waar de melding heen gaat, bv. notify.mobile_app_jouw_telefoon. Leeg: een melding in Home Assistant zelf.",
           "write_off_g": "Een open spoel met dit gewicht of minder geldt als op en gaat van de lijst.",
-          "costs_enabled": "Kosten per print uit het verbruikte filament en een schatting van de stroom. Uit: er verandert niets."
+          "costs_enabled": "Kosten per print uit het verbruikte filament en een schatting van de stroom. Uit: er verandert niets.",
+          "refills_enabled": "Filament markeren als refill (zonder spoel) en het aantal lege spoelen op de kaart bijhouden. Uit: er verandert niets."
         }
       },
       "costs": {
@@ -29,6 +31,18 @@
           "default_price": "Voor elk filamenttype zonder eigen prijs.",
           "power_price": "Vaste prijs per kWh.",
           "power_price_entity": "Een sensor met de actuele prijs per kWh, bijvoorbeeld een dynamisch tarief. Ingevuld vervangt hij de vaste prijs."
+        }
+      },
+      "refills": {
+        "title": "Refills en lege spoelen",
+        "description": "Een refill is filament zonder spoel: die gaat het AMS in op een lege spoel die je al hebt.",
+        "data": {
+          "track_empty_spools": "Lege spoelen automatisch bijhouden",
+          "refill_first": "Refill eerst openen"
+        },
+        "data_description": {
+          "track_empty_spools": "Gaat er een refill het AMS in, dan gaat er één lege spoel af; raakt een open spoel op, dan komt er één bij. Uit: je past het aantal alleen zelf aan op de kaart.",
+          "refill_first": "Het AMS ziet geen verschil tussen een refill en een spoel. Heb je van die kleur allebei dicht, dan opent een nieuwe spoel in het AMS een refill. Uit: de oudste dichte."
         }
       }
     },
@@ -47,13 +61,15 @@
           "notify_enabled": "Melden als een spoel niet op voorraad was",
           "notify": "Meldingsactie",
           "write_off_g": "Afschrijven bij",
-          "costs_enabled": "Printkosten bijhouden"
+          "costs_enabled": "Printkosten bijhouden",
+          "refills_enabled": "Refills en lege spoelen bijhouden"
         },
         "data_description": {
           "notify_enabled": "Zit er een spoel in het AMS die niet als dichte spoel op voorraad stond, dan krijg je een melding. Hij wordt hoe dan ook als open toegevoegd.",
           "notify": "Waar de melding heen gaat, bv. notify.mobile_app_jouw_telefoon. Leeg: een melding in Home Assistant zelf.",
           "write_off_g": "Een open spoel met dit gewicht of minder geldt als op en gaat van de lijst.",
-          "costs_enabled": "Kosten per print uit het verbruikte filament en een schatting van de stroom. Uit: er verandert niets."
+          "costs_enabled": "Kosten per print uit het verbruikte filament en een schatting van de stroom. Uit: er verandert niets.",
+          "refills_enabled": "Filament markeren als refill (zonder spoel) en het aantal lege spoelen op de kaart bijhouden. Uit: er verandert niets."
         },
         "description": "Pas aan hoe de voorraad meldt en afschrijft. Spoelen toevoegen en afboeken doe je in de kaart Filament stock op een dashboard."
       },
@@ -69,6 +85,18 @@
           "default_price": "Voor elk filamenttype zonder eigen prijs.",
           "power_price": "Vaste prijs per kWh.",
           "power_price_entity": "Een sensor met de actuele prijs per kWh, bijvoorbeeld een dynamisch tarief. Ingevuld vervangt hij de vaste prijs."
+        }
+      },
+      "refills": {
+        "title": "Refills en lege spoelen",
+        "description": "Een refill is filament zonder spoel: die gaat het AMS in op een lege spoel die je al hebt.",
+        "data": {
+          "track_empty_spools": "Lege spoelen automatisch bijhouden",
+          "refill_first": "Refill eerst openen"
+        },
+        "data_description": {
+          "track_empty_spools": "Gaat er een refill het AMS in, dan gaat er één lege spoel af; raakt een open spoel op, dan komt er één bij. Uit: je past het aantal alleen zelf aan op de kaart.",
+          "refill_first": "Het AMS ziet geen verschil tussen een refill en een spoel. Heb je van die kleur allebei dicht, dan opent een nieuwe spoel in het AMS een refill. Uit: de oudste dichte."
         }
       }
     },
@@ -108,6 +136,10 @@
         "price": {
           "name": "Prijs per rol",
           "description": "Optioneel, voor printkosten: wordt onthouden voor dit filamenttype."
+        },
+        "refill": {
+          "name": "Refill",
+          "description": "Refill: filament zonder spoel."
         }
       }
     },
@@ -156,6 +188,30 @@
         "id": {
           "name": "Spoel-ID",
           "description": "Eén bestelde spoel; leeg voor alle."
+        }
+      }
+    },
+    "set_refill": {
+      "name": "Refill instellen",
+      "description": "Dichte of bestelde spoelen markeren als refill (zonder spoel) of met spoel. Zonder id: alle dichte en bestelde.",
+      "fields": {
+        "id": {
+          "name": "Spoel-ID",
+          "description": "Eén dichte of bestelde spoel; leeg voor alle."
+        },
+        "refill": {
+          "name": "Refill",
+          "description": "Aan: refill (zonder spoel). Uit: met spoel."
+        }
+      }
+    },
+    "set_empty_spools": {
+      "name": "Lege spoelen instellen",
+      "description": "Het aantal lege spoelen dat je hebt.",
+      "fields": {
+        "count": {
+          "name": "Aantal",
+          "description": "Aantal lege spoelen."
         }
       }
     }

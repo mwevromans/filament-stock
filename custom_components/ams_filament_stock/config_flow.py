@@ -1,6 +1,7 @@
 """Config flow: one instance. Settings: notifications, the write-off threshold, and opt-in print costs.
 
-Step 1 has everything plus the print-costs toggle; only when that is on, step 2 asks for the prices.
+Step 1 has everything plus the print-costs and refills toggles; only when one is on, its own step
+follows (prices, then the refill settings).
 """
 
 from __future__ import annotations
@@ -30,6 +31,9 @@ from .const import (
     CONF_NOTIFY_ENABLED,
     CONF_POWER_PRICE,
     CONF_POWER_PRICE_ENTITY,
+    CONF_REFILL_FIRST,
+    CONF_REFILLS_ENABLED,
+    CONF_TRACK_EMPTY,
     CONF_WRITE_OFF_G,
     DEFAULT_POWER_PRICE,
     DEFAULT_PRICE,
@@ -49,6 +53,14 @@ def _schema(hass: HomeAssistant, current: dict[str, Any]) -> vol.Schema:
             NumberSelectorConfig(min=0, max=100, step=1, mode=NumberSelectorMode.BOX, unit_of_measurement="g")
         ),
         vol.Required(CONF_COSTS_ENABLED, default=current.get(CONF_COSTS_ENABLED, False)): BooleanSelector(),
+        vol.Required(CONF_REFILLS_ENABLED, default=current.get(CONF_REFILLS_ENABLED, False)): BooleanSelector(),
+    })
+
+
+def _refills_schema(current: dict[str, Any]) -> vol.Schema:
+    return vol.Schema({
+        vol.Required(CONF_TRACK_EMPTY, default=current.get(CONF_TRACK_EMPTY, True)): BooleanSelector(),
+        vol.Required(CONF_REFILL_FIRST, default=current.get(CONF_REFILL_FIRST, True)): BooleanSelector(),
     })
 
 
@@ -73,15 +85,24 @@ def _errors(user_input: dict[str, Any]) -> dict[str, str]:
 
 
 def _options(user_input: dict[str, Any], keep: dict[str, Any]) -> dict[str, Any]:
-    """Step-1 values; earlier cost values are kept, so they come back when costs are switched on again."""
-    out = {k: keep[k] for k in (CONF_DEFAULT_PRICE, CONF_POWER_PRICE, CONF_POWER_PRICE_ENTITY) if k in keep}
+    """Step-1 values; earlier cost and refill values are kept, so they come back when switched on again."""
+    kept = (CONF_DEFAULT_PRICE, CONF_POWER_PRICE, CONF_POWER_PRICE_ENTITY, CONF_TRACK_EMPTY, CONF_REFILL_FIRST)
+    out = {k: keep[k] for k in kept if k in keep}
     out.update({
         CONF_NOTIFY_ENABLED: bool(user_input.get(CONF_NOTIFY_ENABLED, True)),
         CONF_NOTIFY: (user_input.get(CONF_NOTIFY) or "").strip(),
         CONF_WRITE_OFF_G: int(user_input.get(CONF_WRITE_OFF_G, DEFAULT_WRITE_OFF_G)),
         CONF_COSTS_ENABLED: bool(user_input.get(CONF_COSTS_ENABLED, False)),
+        CONF_REFILLS_ENABLED: bool(user_input.get(CONF_REFILLS_ENABLED, False)),
     })
     return out
+
+
+def _refill_options(user_input: dict[str, Any]) -> dict[str, Any]:
+    return {
+        CONF_TRACK_EMPTY: bool(user_input.get(CONF_TRACK_EMPTY, True)),
+        CONF_REFILL_FIRST: bool(user_input.get(CONF_REFILL_FIRST, True)),
+    }
 
 
 def _cost_options(user_input: dict[str, Any]) -> dict[str, Any]:
@@ -104,15 +125,22 @@ class FilamentStockConfigFlow(ConfigFlow, domain=DOMAIN):
             self._options = _options(user_input, {})
             if self._options[CONF_COSTS_ENABLED]:
                 return await self.async_step_costs()
-            return self.async_create_entry(title="Filament stock", data={}, options=self._options)
+            return await self.async_step_refills()
         return self.async_show_form(step_id="user", data_schema=_schema(self.hass, user_input or {}), errors=errors)
 
     async def async_step_costs(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(
-                title="Filament stock", data={}, options={**self._options, **_cost_options(user_input)}
-            )
+            self._options.update(_cost_options(user_input))
+            return await self.async_step_refills()
         return self.async_show_form(step_id="costs", data_schema=_costs_schema({}))
+
+    async def async_step_refills(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Only shown when refills are switched on."""
+        if user_input is not None or not self._options[CONF_REFILLS_ENABLED]:
+            if user_input is not None:
+                self._options.update(_refill_options(user_input))
+            return self.async_create_entry(title="Filament stock", data={}, options=self._options)
+        return self.async_show_form(step_id="refills", data_schema=_refills_schema({}))
 
     @staticmethod
     @callback
@@ -130,11 +158,20 @@ class FilamentStockOptionsFlow(OptionsFlow):
             self._options = _options(user_input, dict(self.config_entry.options))
             if self._options[CONF_COSTS_ENABLED]:
                 return await self.async_step_costs()
-            return self.async_create_entry(data=self._options)
+            return await self.async_step_refills()
         current = user_input if user_input is not None else dict(self.config_entry.options)
         return self.async_show_form(step_id="init", data_schema=_schema(self.hass, current), errors=errors)
 
     async def async_step_costs(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(data={**self._options, **_cost_options(user_input)})
+            self._options.update(_cost_options(user_input))
+            return await self.async_step_refills()
         return self.async_show_form(step_id="costs", data_schema=_costs_schema(dict(self.config_entry.options)))
+
+    async def async_step_refills(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Only shown when refills are switched on."""
+        if user_input is not None or not self._options[CONF_REFILLS_ENABLED]:
+            if user_input is not None:
+                self._options.update(_refill_options(user_input))
+            return self.async_create_entry(data=self._options)
+        return self.async_show_form(step_id="refills", data_schema=_refills_schema(dict(self.config_entry.options)))

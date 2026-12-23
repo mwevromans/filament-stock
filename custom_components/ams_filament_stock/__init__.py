@@ -33,6 +33,9 @@ from .const import (
     CONF_COSTS_ENABLED,
     CONF_NOTIFY,
     CONF_NOTIFY_ENABLED,
+    CONF_REFILL_FIRST,
+    CONF_REFILLS_ENABLED,
+    CONF_TRACK_EMPTY,
     CONF_WRITE_OFF_G,
     DEFAULT_WRITE_OFF_G,
     DOMAIN,
@@ -60,6 +63,7 @@ SERVICES = {
         vol.Optional("count", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=50)),
         vol.Optional("status", default="sealed"): vol.In(["sealed", "ordered"]),
         vol.Optional("price"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1000)),
+        vol.Optional("refill", default=False): cv.boolean,
     }),
     "finished": vol.Schema({vol.Required("id"): cv.string}),
     "remove_sealed": vol.Schema({vol.Required("fid"): cv.string, vol.Required("hex"): cv.string}),
@@ -68,9 +72,12 @@ SERVICES = {
         vol.Required("g"): vol.All(vol.Coerce(int), vol.Range(min=0, max=5000)),
     }),
     "arrived": vol.Schema({vol.Optional("id", default=""): cv.string}),
+    "set_refill": vol.Schema({vol.Optional("id", default=""): cv.string, vol.Required("refill"): cv.boolean}),
+    "set_empty_spools": vol.Schema({vol.Required("count"): vol.All(vol.Coerce(int), vol.Range(min=0, max=999))}),
 }
 # Service name → action name in logic.step
-ACTIONS = {"add": "add", "finished": "finished", "remove_sealed": "remove_sealed", "set_weight": "weight", "arrived": "arrived"}
+ACTIONS = {"add": "add", "finished": "finished", "remove_sealed": "remove_sealed", "set_weight": "weight", "arrived": "arrived",
+           "set_refill": "refill", "set_empty_spools": "empty_spools"}
 
 
 def _ams_label(hass: HomeAssistant, entity_ids: list[str]) -> dict[str, str]:
@@ -155,7 +162,7 @@ class FilamentStock:
         self.hass = hass
         self.entry = entry
         self.store: Store[dict[str, Any]] = Store(hass, 1, DOMAIN)
-        self.data: dict[str, Any] = {"spools": [], "started": False, "written_off": []}
+        self.data: dict[str, Any] = {"spools": [], "started": False, "written_off": [], "empty_spools": 0}
         self.last_unexpected: dict | None = None
         self.where: dict[str, dict] = {}  # uuid → {ams, slot} for spools in an AMS at the last run
         self.trays: dict[str, dict] = {}  # tray entity → {ams, key, slot, uuid, size_g} at the last run
@@ -166,7 +173,7 @@ class FilamentStock:
     async def async_load(self) -> None:
         stored = await self.store.async_load()
         if stored:
-            self.data.update({k: stored[k] for k in ("spools", "started", "written_off") if k in stored})
+            self.data.update({k: stored[k] for k in ("spools", "started", "written_off", "empty_spools") if k in stored})
 
     @callback
     def add_listener(self, cb: Callable[[], None]) -> Callable[[], None]:
@@ -176,11 +183,16 @@ class FilamentStock:
     async def run(self, action: dict) -> None:
         now = dt_util.now()
         slots, available, where = read_trays(self.hass)
+        opts = self.entry.options
         out = step(
             self.data["spools"], slots, action, now.strftime("%Y-%m-%d"),
             str(int(now.timestamp() * 1000)), self.data["started"], self.data["written_off"],
-            int(self.entry.options.get(CONF_WRITE_OFF_G, DEFAULT_WRITE_OFF_G)),
+            int(opts.get(CONF_WRITE_OFF_G, DEFAULT_WRITE_OFF_G)),
             available,
+            refills=bool(opts.get(CONF_REFILLS_ENABLED, False)),
+            track_empty=bool(opts.get(CONF_TRACK_EMPTY, True)),
+            refill_first=bool(opts.get(CONF_REFILL_FIRST, True)),
+            empty_spools=int(self.data.get("empty_spools", 0)),
         )
         unexpected = out.pop("unexpected")
         changed = out != self.data or where != self.where
@@ -217,6 +229,8 @@ class FilamentStock:
             raise ServiceValidationError(f"No spool with id {sid}")
         if a == "arrived" and sid and not any(s["id"] == sid and s["status"] == "ordered" for s in spools):
             raise ServiceValidationError(f"No ordered spool with id {sid}")
+        if a == "refill" and sid and not any(s["id"] == sid and s["status"] != "open" for s in spools):
+            raise ServiceValidationError(f"No sealed or ordered spool with id {sid}")
         if a == "remove_sealed" and not any(
             s["status"] == "sealed" and s["fid"] == action["fid"] and s["hex"] == norm_hex(action["hex"]) for s in spools
         ):
@@ -285,7 +299,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data = stock
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # Print costs switched on or off: reload, so their entities come and go. Any other
-    # setting (prices, notify, write-off) is read live: just sync, no reload, no
+    # setting (prices, notify, write-off, refills) is read live: just sync, no reload, no
     # unavailable blip in the logbook.
     costs_on = stock.costs is not None
 
@@ -294,6 +308,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await hass.config_entries.async_reload(entry.entry_id)
         else:
             await stock.run({"action": "sync"})
+            # The sensor shows refills_enabled: update it even when the stock didn't change.
+            for cb in list(stock._listeners):
+                cb()
 
     entry.async_on_unload(entry.add_update_listener(options_updated))
 

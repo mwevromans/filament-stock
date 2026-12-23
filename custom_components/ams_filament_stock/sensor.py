@@ -19,7 +19,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import FilamentStock
-from .const import DOMAIN
+from .const import CONF_REFILLS_ENABLED, DOMAIN
 from .print_costs import PrintCosts
 
 
@@ -102,6 +102,8 @@ class FilamentStockSensor(_Base):
             # Where each spool sits right now, for the card's AMS badge: {uuid: {ams, slot}}
             "ams": self._stock.where,
             "last_unexpected": self._stock.last_unexpected,
+            "refills_enabled": bool(self._stock.entry.options.get(CONF_REFILLS_ENABLED, False)),
+            "empty_spools": self._stock.data.get("empty_spools", 0),
         } | self._costs()
 
     def _costs(self) -> dict[str, Any]:
