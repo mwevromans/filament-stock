@@ -313,3 +313,76 @@ def test_tray_grams_falls_back_to_percent_for_older_ha_bambulab():
 def test_tray_grams_unknown_when_estimate_is_off():
     assert logic.tray_grams({"remain_enabled": False, "remain": 100, "remaining_weight_g": 1000.0}) is None
     assert logic.tray_grams({"remain_enabled": True, "remain": -1, "tray_weight": "1000"}) is None
+
+
+# --- Refills and empty spools ---
+
+R = dict(refills=True)
+
+
+def test_off_behaves_as_today_and_keeps_count():
+    out = step([spool(id="a", status="sealed", refill=True)], [slot(uuid="U1")], {"action": "sync"}, empty_spools=3)
+    assert out["empty_spools"] == 3 and by_id(out, "a")["status"] == "open"
+
+
+def test_refill_first_opens_refill_and_takes_a_spool():
+    sp = [spool(id="old", status="sealed", since="2026-01-01"), spool(id="r", status="sealed", refill=True, since="2026-06-01")]
+    out = step(sp, [slot(uuid="U1")], {"action": "sync"}, empty_spools=2, **R)
+    assert by_id(out, "r")["status"] == "open" and by_id(out, "r")["refill"] is False
+    assert by_id(out, "old")["status"] == "sealed" and out["empty_spools"] == 1
+
+
+def test_refill_first_off_opens_oldest():
+    sp = [spool(id="old", status="sealed", since="2026-01-01"), spool(id="r", status="sealed", refill=True, since="2026-06-01")]
+    out = step(sp, [slot(uuid="U1")], {"action": "sync"}, empty_spools=2, refill_first=False, **R)
+    assert by_id(out, "old")["status"] == "open" and out["empty_spools"] == 2
+
+
+def test_count_never_below_zero():
+    out = step([spool(id="r", status="sealed", refill=True)], [slot(uuid="U1")], {"action": "sync"}, empty_spools=0, **R)
+    assert out["empty_spools"] == 0
+
+
+def test_track_off_no_automatic_changes():
+    out = step([spool(id="r", status="sealed", refill=True)], [slot(uuid="U1")], {"action": "sync"}, empty_spools=2, track_empty=False, **R)
+    assert out["empty_spools"] == 2
+    out = step([spool(id="o", uuid="U9", g=500)], [], {"action": "finished", "id": "o"}, empty_spools=2, track_empty=False, **R)
+    assert out["empty_spools"] == 2
+
+
+def test_finished_open_gives_spool_back_sealed_or_ordered_not():
+    sp = [spool(id="o", uuid="U9", g=500), spool(id="s", status="sealed"), spool(id="b", status="ordered")]
+    assert step(sp, [], {"action": "finished", "id": "o"}, empty_spools=1, **R)["empty_spools"] == 2
+    assert step(sp, [], {"action": "finished", "id": "s"}, empty_spools=1, **R)["empty_spools"] == 1
+    assert step(sp, [], {"action": "finished", "id": "b"}, empty_spools=1, **R)["empty_spools"] == 1
+
+
+def test_auto_write_off_gives_spool_back_once():
+    sp = [spool(id="o", uuid="U9", g=5)]
+    assert step(sp, [], {"action": "sync"}, empty_spools=0, **R)["empty_spools"] == 1
+    assert step(sp, [], {"action": "finished", "id": "o"}, empty_spools=0, **R)["empty_spools"] == 1
+
+
+def test_set_weight_opens_refill():
+    out = step([spool(id="r", status="sealed", refill=True)], [], {"action": "weight", "id": "r", "g": 800}, empty_spools=2, **R)
+    assert by_id(out, "r")["refill"] is False and out["empty_spools"] == 1
+
+
+def test_add_refill_and_set_refill():
+    out = step([], [], {"action": "add", "fid": "GFA00", "type": "PLA Basic", "hex": "#000000", "color": "Black", "count": 2, "refill": True}, **R)
+    assert [s["refill"] for s in out["spools"]] == [True, True]
+    sp = [spool(id="s", status="sealed"), spool(id="b", status="ordered"), spool(id="o", g=300)]
+    out = step(sp, [], {"action": "refill", "refill": True}, **R)
+    assert [by_id(out, i).get("refill", False) for i in ("s", "b", "o")] == [True, True, False]
+    out = step(out["spools"], [], {"action": "refill", "id": "s", "refill": False}, **R)
+    assert by_id(out, "s")["refill"] is False and by_id(out, "b")["refill"] is True
+
+
+def test_set_empty_spools_always_allowed():
+    assert step([], [], {"action": "empty_spools", "count": 7}, track_empty=False, **R)["empty_spools"] == 7
+
+
+def test_old_spools_without_refill_key_unchanged():
+    sp = [spool(id="a", status="sealed")]
+    out = step(sp, [], {"action": "sync"}, **R)
+    assert out["spools"][0] == {**sp[0], "hex": "#000000"} and out["empty_spools"] == 0

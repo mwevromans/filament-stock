@@ -1,7 +1,8 @@
 """Filament stock: all list logic, without Home Assistant imports (testable on its own).
 
-A spool: {id, fid, type, hex, color, status, uuid, g, since}
+A spool: {id, fid, type, hex, color, status, uuid, g, since, refill?}
   status: sealed, open or ordered (not delivered yet)
+  refill: True = a coil without spool (only on sealed/ordered); missing = with spool
 A slot (from the AMS): {uuid, fid, type, hex, color, g, entity}; g None = AMS doesn't know
   the weight; entity = the tray sensor it was read from.
 A written-off entry: {uuid, slot}; slot = the tray sensor it sat in when written off (or None).
@@ -54,14 +55,20 @@ def _new_spool(seed_id: str, src: dict, status: str, g: int, today: str) -> dict
     return {
         "id": seed_id, "fid": src["fid"], "type": src["type"], "hex": norm_hex(src["hex"]),
         "color": src["color"], "status": status, "uuid": src.get("uuid"), "g": g, "since": today,
-    }
+    } | ({"refill": True} if src.get("refill") else {})
 
 
-def _oldest(lst: list[dict], status: str, fid: str, hx: str) -> int:
-    """Index of the oldest spool with this status, filament and colour; -1 if none."""
+def _oldest(lst: list[dict], status: str, fid: str, hx: str, prefer_refill: bool = False) -> int:
+    """Index of the oldest spool with this status, filament and colour; -1 if none.
+
+    prefer_refill: a refill beats a spool with spool, whatever their age.
+    """
+    def rank(s: dict) -> tuple:
+        return (not (prefer_refill and s.get("refill")), s["since"])
+
     best = -1
     for i, s in enumerate(lst):
-        if s["status"] == status and s["fid"] == fid and s["hex"] == hx and (best < 0 or s["since"] < lst[best]["since"]):
+        if s["status"] == status and s["fid"] == fid and s["hex"] == hx and (best < 0 or rank(s) < rank(lst[best])):
             best = i
     return best
 
@@ -76,8 +83,13 @@ def step(
     written_off: list,
     write_off_g: int = WRITE_OFF_G,
     available: set[str] | None = None,
+    *,
+    refills: bool = False,
+    track_empty: bool = True,
+    refill_first: bool = True,
+    empty_spools: int = 0,
 ) -> dict:
-    """Run one action. Returns {spools, unexpected, started, written_off}.
+    """Run one action. Returns {spools, unexpected, started, written_off, empty_spools}.
 
     - started: False until the first sync that sees AMS slots. That first sync
       adopts the spools in the AMS as open, silently; otherwise every spool
@@ -88,6 +100,10 @@ def step(
       stays. Entries without a known tray are dropped once the uuid is gone from
       all slots. No slots at all (printer off) = nothing changes.
     - available: tray sensors that are available right now (also empty ones).
+    - refills: refills and empty spools switched on. Then, with track_empty, opening
+      a refill takes an empty spool and writing off an open spool gives one back;
+      with refill_first, a new spool in the AMS opens a refill before a spool with
+      spool. Off: no preference and the count only changes through its own action.
     """
     lst = [dict(s, hex=norm_hex(s.get("hex"))) for s in spools]
     off = _off_entries(written_off)
@@ -95,6 +111,17 @@ def step(
     slot_of = {sl["uuid"]: sl.get("entity") for sl in slots}
     base = len(spools)
     n = 0
+    opened_refills = 0
+    freed = 0
+    prefer = refills and refill_first
+
+    def opened(s: dict, **change: Any) -> dict:
+        """s becomes open: a refill now sits on a spool, so it is no refill any more."""
+        nonlocal opened_refills
+        if s.get("refill"):
+            opened_refills += 1
+            change["refill"] = False
+        return dict(s, status="open", **change)
 
     def new_id() -> str:
         nonlocal n
@@ -148,11 +175,11 @@ def step(
             g = sl["g"] if sl["g"] is not None else FULL_G
             # New spool: open the oldest sealed spool of the same type and colour;
             # none sealed, then the oldest ordered one (it obviously arrived).
-            i = _oldest(lst, "sealed", sl["fid"], hx)
+            i = _oldest(lst, "sealed", sl["fid"], hx, prefer)
             if i < 0:
-                i = _oldest(lst, "ordered", sl["fid"], hx)
+                i = _oldest(lst, "ordered", sl["fid"], hx, prefer)
             if i >= 0:
-                lst[i] = dict(lst[i], status="open", uuid=sl["uuid"], g=g, since=today)
+                lst[i] = opened(lst[i], uuid=sl["uuid"], g=g, since=today)
             else:
                 # Not in stock at all: add it as open, and report it.
                 lst.append(_new_spool(new_id(), sl, "open", g, today))
@@ -167,11 +194,17 @@ def step(
         for s in lst:
             if s["id"] == action["id"]:
                 write_off(s.get("uuid"))
+                if s["status"] == "open":
+                    freed += 1
         lst = [s for s in lst if s["id"] != action["id"]]
 
     elif a == "weight":
         # Manual remaining weight. A sealed spool is then in use, so it becomes open.
-        lst = [dict(s, g=int(action["g"]), status="open") if s["id"] == action["id"] else s for s in lst]
+        lst = [
+            (opened(s, g=int(action["g"])) if s["status"] != "open" else dict(s, g=int(action["g"])))
+            if s["id"] == action["id"] else s
+            for s in lst
+        ]
 
     elif a == "arrived":
         # Ordered spool delivered: becomes sealed. With an id one spool, without all.
@@ -193,12 +226,29 @@ def step(
         if best >= 0:
             del lst[best]
 
+    elif a == "refill":
+        # Refill or with spool: one sealed/ordered spool, or without id all of them.
+        want = action.get("id") or ""
+        lst = [
+            dict(s, refill=bool(action["refill"])) if s["status"] != "open" and want in ("", s["id"]) else s
+            for s in lst
+        ]
+
+    elif a == "empty_spools":
+        empty_spools = int(action["count"])
+
     # Write off: open spools at write_off_g (default 10 g) or less leave the list.
     kept = []
     for s in lst:
         if s["status"] == "open" and s["g"] <= write_off_g:
             write_off(s.get("uuid"))
+            freed += 1
         else:
             kept.append(s)
 
-    return {"spools": kept, "unexpected": unexpected, "started": started, "written_off": off[-KEEP_WRITTEN_OFF:]}
+    if refills and track_empty:
+        empty_spools += freed - opened_refills
+    return {
+        "spools": kept, "unexpected": unexpected, "started": started, "written_off": off[-KEEP_WRITTEN_OFF:],
+        "empty_spools": max(0, int(empty_spools)),
+    }
