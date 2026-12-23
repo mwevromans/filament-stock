@@ -38,11 +38,13 @@
         "description": "A refill is filament without a spool: it goes into the AMS on an empty spool you already have.",
         "data": {
           "track_empty_spools": "Track empty spools automatically",
-          "refill_first": "Assume a refill went in"
+          "refill_first": "Assume a refill went in",
+          "unknown_is_refill": "Unknown roll is a refill"
         },
         "data_description": {
           "track_empty_spools": "A refill that goes into the AMS takes one empty spool; an open spool that runs out gives one back. Off: you only change the count yourself on the card.",
-          "refill_first": "The AMS can't tell a refill from a spool. When you have both of that colour sealed: on = a refill is opened (and takes an empty spool), off = a spool with spool is opened."
+          "refill_first": "The AMS can't tell a refill from a spool. When you have both of that colour sealed: on = a refill is opened (and takes an empty spool), off = a spool with spool is opened.",
+          "unknown_is_refill": "A roll that wasn't in stock at all is counted as a refill on one of your empty spools: one empty spool fewer. Handy when you mostly buy refills. Off: it counts as a spool with spool and the count stays the same. Only with 'Track empty spools automatically' on."
         }
       }
     },
@@ -92,11 +94,13 @@
         "description": "A refill is filament without a spool: it goes into the AMS on an empty spool you already have.",
         "data": {
           "track_empty_spools": "Track empty spools automatically",
-          "refill_first": "Assume a refill went in"
+          "refill_first": "Assume a refill went in",
+          "unknown_is_refill": "Unknown roll is a refill"
         },
         "data_description": {
           "track_empty_spools": "A refill that goes into the AMS takes one empty spool; an open spool that runs out gives one back. Off: you only change the count yourself on the card.",
-          "refill_first": "The AMS can't tell a refill from a spool. When you have both of that colour sealed: on = a refill is opened (and takes an empty spool), off = a spool with spool is opened."
+          "refill_first": "The AMS can't tell a refill from a spool. When you have both of that colour sealed: on = a refill is opened (and takes an empty spool), off = a spool with spool is opened.",
+          "unknown_is_refill": "A roll that wasn't in stock at all is counted as a refill on one of your empty spools: one empty spool fewer. Handy when you mostly buy refills. Off: it counts as a spool with spool and the count stays the same. Only with 'Track empty spools automatically' on."
         }
       }
     },

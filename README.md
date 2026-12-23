@@ -216,19 +216,65 @@ actions:
 
 ## Refills and empty spools (optional)
 
-A refill is filament without a spool: it goes into the AMS on an empty spool you already have. Off by default. Turn it on with ⚙️ **Configure** on the integration → **Track refills and empty spools**. A second screen asks for:
+A **refill** is filament without a spool: you put it on an empty spool you already have, and that goes into the AMS. This part keeps track of which sealed filament is a refill, and how many empty spools you have left.
 
-- **Track empty spools automatically** (on): a refill that goes into the AMS takes one empty spool; an open spool that runs out gives one back. Off: you only change the count yourself.
-- **Assume a refill went in** (on): the AMS can't tell a refill from a spool. When you have both of a colour sealed: on = a refill is opened (and takes an empty spool), off = a spool with spool is opened.
+Off by default. Nothing changes until you switch it on.
 
-On the card:
+### Switching it on
 
-- Refills get their own icon: a smaller coil in a dashed circle where the spool would be. Counts say how many are refills, e.g. `2 sealed (1 refill)`.
-- A line **Empty spools** with − and +; tap the number to type it.
-- In a colour's spools: a **Refill** switch on each sealed spool.
-- In the **+** screen: a **Refill (no spool)** chip (remembered), and two buttons to set *all* sealed and ordered spools to refill or back to with spool — handy when you switch this on and most of your stock is refills.
+1. **Settings → Devices & services → Filament stock → Configure.**
+2. Turn on **Track refills and empty spools** and press **Submit**.
+3. A second screen opens with three settings (see below). Press **Submit** again.
+4. Refresh the browser (Ctrl+F5). The card now shows a line **Empty spools**.
 
-`sensor.filament_stock` gets the attributes `refills_enabled` and `empty_spools`, so you can warn yourself when you run low:
+### The settings
+
+| Setting | Default | On | Off |
+| --- | --- | --- | --- |
+| **Track empty spools automatically** | on | A refill that goes into the AMS takes one empty spool. An open spool that runs out (or that you mark *Empty*) gives one back. | The count only changes when you change it on the card. |
+| **Assume a refill went in** | on | The AMS can't tell a refill from a spool. When you have both of that colour sealed, a **refill** is opened. | A **spool with spool** is opened. |
+| **Unknown roll is a refill** | off | A roll that wasn't in stock at all counts as a refill on one of your empty spools: one empty spool fewer. | It counts as a spool with spool; the count stays the same. |
+
+Buying mostly refills? Turn all three on.
+
+### First time: set up your stock
+
+Everything already in your stock counts as *with spool* when you switch this on. To correct it once:
+
+1. Tap **+** on the card. At the bottom: **All sealed and ordered: refill** (tap twice to confirm). Every sealed and ordered spool is now a refill.
+2. Open a colour. Each sealed spool has a **Refill** button: turn it off for the few that do have a spool.
+3. Tap the number after **Empty spools** and type how many empty spools you have.
+
+Mostly spools with spool? Skip step 1 and turn **Refill** on for the few refills instead.
+
+### Every day
+
+- **Buying:** in the **+** screen, turn on the chip **Refill (no spool)** before you tap the colours. The card remembers it.
+- **Refills look different:** a smaller coil in a dashed circle. Counts say how many are refills, e.g. `2 sealed (1 refill)`.
+- **Ordered refills:** the *On the way* row has a **Refill** button for that colour.
+- **Wrong guess?** Say *Assume a refill went in* is on, but you put in the spool with spool. Then a refill was opened and one empty spool taken. Fix: turn **Refill** on for the sealed spool that's left, and tap **+** once at **Empty spools**.
+
+### What happens when
+
+Example: PLA Basic Black, 2 sealed refills and 1 sealed spool with spool, 4 empty spools. A new black roll goes into the AMS.
+
+| Track empty spools | Assume a refill | Opened | Empty spools |
+| --- | --- | --- | --- |
+| on | on | a refill | 4 → 3 |
+| on | off | the spool with spool | 4 |
+| off | on | a refill | 4 (change it yourself) |
+| off | off | the spool with spool | 4 |
+
+Also:
+
+- Only refills of that colour sealed → a refill is opened (with tracking on: one empty spool fewer). Only spools with spool → that one is opened, the count stays.
+- A colour that wasn't in stock → added as open, and you get the "not in stock" message. Empty spools: one fewer only with **Unknown roll is a refill** on.
+- An open spool runs out → one empty spool back (with tracking on), refill or not: you have the spool now.
+- Removing a sealed or ordered spool with **−** → the count stays (it wasn't printed empty).
+
+### For automations
+
+`sensor.filament_stock` has the attributes `refills_enabled` and `empty_spools`. Warn yourself when you run low:
 
 ```yaml
 triggers:
@@ -240,7 +286,9 @@ actions:
       message: Fewer than 2 empty spools left for refills.
 ```
 
-Switching it off hides everything again; the refill marks and the count are kept for when you switch it back on.
+### Switching it off
+
+Turn off **Track refills and empty spools**. The card looks as before. The refill marks and the count are kept and come back when you switch it on again.
 
 ## How it works
 

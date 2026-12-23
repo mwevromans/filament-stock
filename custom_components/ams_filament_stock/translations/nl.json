@@ -38,11 +38,13 @@
         "description": "Een refill is filament zonder spoel: die gaat het AMS in op een lege spoel die je al hebt.",
         "data": {
           "track_empty_spools": "Lege spoelen automatisch bijhouden",
-          "refill_first": "Uitgaan van een refill"
+          "refill_first": "Uitgaan van een refill",
+          "unknown_is_refill": "Onbekende rol is een refill"
         },
         "data_description": {
           "track_empty_spools": "Gaat er een refill het AMS in, dan gaat er één lege spoel af; raakt een open spoel op, dan komt er één bij. Uit: je past het aantal alleen zelf aan op de kaart.",
-          "refill_first": "Het AMS ziet geen verschil tussen een refill en een spoel. Heb je van die kleur allebei dicht: aan = er wordt een refill geopend (en die neemt een lege spoel), uit = er wordt een spoel met spoel geopend."
+          "refill_first": "Het AMS ziet geen verschil tussen een refill en een spoel. Heb je van die kleur allebei dicht: aan = er wordt een refill geopend (en die neemt een lege spoel), uit = er wordt een spoel met spoel geopend.",
+          "unknown_is_refill": "Een rol die helemaal niet op voorraad stond, telt als een refill op een van je lege spoelen: één lege spoel minder. Handig als je vooral refills koopt. Uit: hij telt als spoel met spoel en het aantal blijft gelijk. Werkt alleen met 'Lege spoelen automatisch bijhouden' aan."
         }
       }
     },
@@ -92,11 +94,13 @@
         "description": "Een refill is filament zonder spoel: die gaat het AMS in op een lege spoel die je al hebt.",
         "data": {
           "track_empty_spools": "Lege spoelen automatisch bijhouden",
-          "refill_first": "Uitgaan van een refill"
+          "refill_first": "Uitgaan van een refill",
+          "unknown_is_refill": "Onbekende rol is een refill"
         },
         "data_description": {
           "track_empty_spools": "Gaat er een refill het AMS in, dan gaat er één lege spoel af; raakt een open spoel op, dan komt er één bij. Uit: je past het aantal alleen zelf aan op de kaart.",
-          "refill_first": "Het AMS ziet geen verschil tussen een refill en een spoel. Heb je van die kleur allebei dicht: aan = er wordt een refill geopend (en die neemt een lege spoel), uit = er wordt een spoel met spoel geopend."
+          "refill_first": "Het AMS ziet geen verschil tussen een refill en een spoel. Heb je van die kleur allebei dicht: aan = er wordt een refill geopend (en die neemt een lege spoel), uit = er wordt een spoel met spoel geopend.",
+          "unknown_is_refill": "Een rol die helemaal niet op voorraad stond, telt als een refill op een van je lege spoelen: één lege spoel minder. Handig als je vooral refills koopt. Uit: hij telt als spoel met spoel en het aantal blijft gelijk. Werkt alleen met 'Lege spoelen automatisch bijhouden' aan."
         }
       }
     },

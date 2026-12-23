@@ -26,6 +26,8 @@ a refill, and how many empty spools are left, so a refill is never waiting for a
     and the stock has sealed spools of that filament and colour both with and without spool: on =
     open a refill, off = open a spool with spool. (Changed on 23-12 after testing: off used to mean
     "the oldest, whatever it is", which read as a contradiction.)
+  - **Unknown roll is a refill** (`unknown_is_refill`, **off** by default; added 23-12 after testing):
+    with tracking on, a spool that wasn't in stock at all takes one empty spool too.
 
 ## Non-goals
 

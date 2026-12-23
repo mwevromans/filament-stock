@@ -34,6 +34,7 @@ from .const import (
     CONF_REFILL_FIRST,
     CONF_REFILLS_ENABLED,
     CONF_TRACK_EMPTY,
+    CONF_UNKNOWN_IS_REFILL,
     CONF_WRITE_OFF_G,
     DEFAULT_POWER_PRICE,
     DEFAULT_PRICE,
@@ -61,6 +62,7 @@ def _refills_schema(current: dict[str, Any]) -> vol.Schema:
     return vol.Schema({
         vol.Required(CONF_TRACK_EMPTY, default=current.get(CONF_TRACK_EMPTY, True)): BooleanSelector(),
         vol.Required(CONF_REFILL_FIRST, default=current.get(CONF_REFILL_FIRST, True)): BooleanSelector(),
+        vol.Required(CONF_UNKNOWN_IS_REFILL, default=current.get(CONF_UNKNOWN_IS_REFILL, False)): BooleanSelector(),
     })
 
 
@@ -86,7 +88,8 @@ def _errors(user_input: dict[str, Any]) -> dict[str, str]:
 
 def _options(user_input: dict[str, Any], keep: dict[str, Any]) -> dict[str, Any]:
     """Step-1 values; earlier cost and refill values are kept, so they come back when switched on again."""
-    kept = (CONF_DEFAULT_PRICE, CONF_POWER_PRICE, CONF_POWER_PRICE_ENTITY, CONF_TRACK_EMPTY, CONF_REFILL_FIRST)
+    kept = (CONF_DEFAULT_PRICE, CONF_POWER_PRICE, CONF_POWER_PRICE_ENTITY, CONF_TRACK_EMPTY, CONF_REFILL_FIRST,
+            CONF_UNKNOWN_IS_REFILL)
     out = {k: keep[k] for k in kept if k in keep}
     out.update({
         CONF_NOTIFY_ENABLED: bool(user_input.get(CONF_NOTIFY_ENABLED, True)),
@@ -102,6 +105,7 @@ def _refill_options(user_input: dict[str, Any]) -> dict[str, Any]:
     return {
         CONF_TRACK_EMPTY: bool(user_input.get(CONF_TRACK_EMPTY, True)),
         CONF_REFILL_FIRST: bool(user_input.get(CONF_REFILL_FIRST, True)),
+        CONF_UNKNOWN_IS_REFILL: bool(user_input.get(CONF_UNKNOWN_IS_REFILL, False)),
     }
 
 

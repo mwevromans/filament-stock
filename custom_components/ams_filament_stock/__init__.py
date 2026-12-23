@@ -36,6 +36,7 @@ from .const import (
     CONF_REFILL_FIRST,
     CONF_REFILLS_ENABLED,
     CONF_TRACK_EMPTY,
+    CONF_UNKNOWN_IS_REFILL,
     CONF_WRITE_OFF_G,
     DEFAULT_WRITE_OFF_G,
     DOMAIN,
@@ -192,6 +193,7 @@ class FilamentStock:
             refills=bool(opts.get(CONF_REFILLS_ENABLED, False)),
             track_empty=bool(opts.get(CONF_TRACK_EMPTY, True)),
             refill_first=bool(opts.get(CONF_REFILL_FIRST, True)),
+            unknown_is_refill=bool(opts.get(CONF_UNKNOWN_IS_REFILL, False)),
             empty_spools=int(self.data.get("empty_spools", 0)),
         )
         unexpected = out.pop("unexpected")

@@ -89,6 +89,7 @@ def step(
     refills: bool = False,
     track_empty: bool = True,
     refill_first: bool = True,
+    unknown_is_refill: bool = False,
     empty_spools: int = 0,
 ) -> dict:
     """Run one action. Returns {spools, unexpected, started, written_off, empty_spools}.
@@ -107,6 +108,8 @@ def step(
       a new spool in the AMS opens a refill first (refill_first) or a spool with
       spool first (not refill_first). Off: only age counts and the count only
       changes through its own action.
+    - unknown_is_refill: a spool that wasn't in stock at all counts as a refill on one
+      of your empty spools (with refills and track_empty on): one empty spool fewer.
     """
     lst = [dict(s, hex=norm_hex(s.get("hex"))) for s in spools]
     off = _off_entries(written_off)
@@ -186,6 +189,8 @@ def step(
             else:
                 # Not in stock at all: add it as open, and report it.
                 lst.append(_new_spool(new_id(), sl, "open", g, today))
+                if unknown_is_refill:
+                    opened_refills += 1
                 unexpected.append({"uuid": sl["uuid"], "type": sl["type"], "color": sl["color"], "hex": hx})
 
     elif a == "add":

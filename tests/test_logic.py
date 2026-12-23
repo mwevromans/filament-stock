@@ -392,3 +392,15 @@ def test_old_spools_without_refill_key_unchanged():
     sp = [spool(id="a", status="sealed")]
     out = step(sp, [], {"action": "sync"}, **R)
     assert out["spools"][0] == {**sp[0], "hex": "#000000"} and out["empty_spools"] == 0
+
+
+def test_unknown_roll_counts_as_refill_when_switched_on():
+    other = [spool(id="x", fid="GFA01", hex="#B15533", status="sealed")]
+    out = step(other, [slot(uuid="U1")], {"action": "sync"}, empty_spools=3, unknown_is_refill=True, **R)
+    assert len(out["unexpected"]) == 1 and out["empty_spools"] == 2
+    out = step(other, [slot(uuid="U1")], {"action": "sync"}, empty_spools=3, **R)
+    assert out["empty_spools"] == 3
+    out = step(other, [slot(uuid="U1")], {"action": "sync"}, empty_spools=3, unknown_is_refill=True, track_empty=False, **R)
+    assert out["empty_spools"] == 3
+    out = step(other, [slot(uuid="U1")], {"action": "sync"}, empty_spools=3, unknown_is_refill=True)
+    assert out["empty_spools"] == 3
