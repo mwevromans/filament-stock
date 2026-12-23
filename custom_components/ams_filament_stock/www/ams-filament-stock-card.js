@@ -623,7 +623,7 @@ ${tog}<button class="btn" data-act="arrived" data-id="${esc(first.id)}" aria-lab
         const ams = this._ams.has(s.uuid) ? ` <span class="badge inline">${esc(amsLabel([this._ams.get(s.uuid)]))}</span>` : "";
         const since = s.since ? `<small>${sealed ? t.inStockSince : t.openSince} ${esc(t === TEXTS.nl ? s.since.split("-").reverse().join("-") : s.since)}</small>` : "";
         const btn = sealed
-          ? `<button class="btn" data-act="remove" data-fid="${esc(k.fid)}" data-hex="${esc(k.hex)}" aria-label="${t.removeSealed}">−</button>`
+          ? `<button class="btn" data-act="remove" data-id="${esc(s.id)}" aria-label="${t.removeSealed}">−</button>`
           : this._sure === s.id
             ? `<button class="btn sure" data-act="finished" data-id="${esc(s.id)}">${t.sure}</button>`
             : `<button class="btn" data-act="sure" data-id="${esc(s.id)}">${t.finished}</button>`;
@@ -737,7 +737,8 @@ ${tog}<button class="btn" data-act="arrived" data-id="${esc(first.id)}" aria-lab
     } else if (act === "finished") {
       this._call("finished", { id: d.id }, this._t.errFinished);
     } else if (act === "remove") {
-      this._call("remove_sealed", { fid: d.fid, hex: d.hex }, this._t.errRemove);
+      // Exactly this sealed spool (it may be a refill or not), not just the newest of the colour.
+      this._call("finished", { id: d.id }, this._t.errRemove);
     } else if (act === "arrived") {
       this._call("arrived", { id: d.id }, this._t.errArrived);
     } else if (act === "allarrived") {
