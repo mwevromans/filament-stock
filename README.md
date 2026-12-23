@@ -19,6 +19,7 @@ Install it from the Marketplace (HACS), add the integration and put the card on 
 - **Spools without a chip** (other brands, external spool holder) can be added and corrected by hand.
 - **Several AMS units** are picked up automatically. The card shows which AMS and slot a spool is in, for example `AMS 2 Pro · 4`.
 - **Print costs, if you want them** (off by default): filament per spool plus an electricity estimate for every print, no energy meter needed. See [Print costs](#print-costs-optional).
+- **Refills and empty spools, if you want them** (off by default): mark filament as refill (no spool) and keep count of your empty spools. See [Refills and empty spools](#refills-and-empty-spools-optional).
 - **English and Dutch.** The card follows the language of your Home Assistant user.
 
 | Shelf view | List view |
@@ -72,6 +73,7 @@ Click the button above. If it doesn't work, do it by hand:
    - **Notify action:** where that message goes, for example `notify.mobile_app_your_phone`. Leave it empty for a notification inside Home Assistant.
    - **Write off at:** an open spool at this weight or less counts as empty (default 10 g).
    - **Track print costs:** off by default. Turn it on and a second screen asks for your prices; see [Print costs](#print-costs-optional).
+   - **Track refills and empty spools:** off by default. See [Refills and empty spools](#refills-and-empty-spools-optional).
 
 Within a minute, the spools that are in your AMS right now are added as *open*, without notifications. `sensor.filament_stock` shows how many spools you have.
 
@@ -143,11 +145,13 @@ The card uses these actions. You can also use them yourself in automations or fr
 
 | Action | Fields | What it does |
 | --- | --- | --- |
-| `ams_filament_stock.add` | `fid`, `type`, `hex`, `color`, `count`, `status` (`sealed`/`ordered`) | Add spools |
+| `ams_filament_stock.add` | `fid`, `type`, `hex`, `color`, `count`, `status` (`sealed`/`ordered`), `refill` (optional) | Add spools |
 | `ams_filament_stock.finished` | `id` | Remove one spool (empty) |
 | `ams_filament_stock.remove_sealed` | `fid`, `hex` | Remove the newest sealed spool of that colour |
 | `ams_filament_stock.arrived` | `id` (optional) | Ordered → sealed. Without `id`: all ordered spools |
 | `ams_filament_stock.set_weight` | `id`, `g` | Set the remaining weight |
+| `ams_filament_stock.set_refill` | `id` (optional), `refill` | Sealed or ordered spool → refill (`true`) or with spool (`false`). Without `id`: all sealed and ordered spools |
+| `ams_filament_stock.set_empty_spools` | `count` | Set the number of empty spools |
 
 You can find a spool's `id` in **Developer tools → States → sensor.filament_stock**, attribute `spools`. Example:
 
@@ -209,6 +213,34 @@ actions:
       message: >-
         {{ trigger.event.data.end[:16] }};{{ trigger.event.data.name }};{{ trigger.event.data.outcome }};{{ trigger.event.data.grams }};{{ trigger.event.data.total_eur }}
 ```
+
+## Refills and empty spools (optional)
+
+A refill is filament without a spool: it goes into the AMS on an empty spool you already have. Off by default. Turn it on with ⚙️ **Configure** on the integration → **Track refills and empty spools**. A second screen asks for:
+
+- **Track empty spools automatically** (on): a refill that goes into the AMS takes one empty spool; an open spool that runs out gives one back. Off: you only change the count yourself.
+- **Open refills first** (on): the AMS can't tell a refill from a spool. When you have both of a colour sealed, a new spool in the AMS opens a refill. Off: the oldest sealed one.
+
+On the card:
+
+- Refills get their own icon: a smaller coil in a dashed circle where the spool would be. Counts say how many are refills, e.g. `2 sealed (1 refill)`.
+- A line **Empty spools** with − and +; tap the number to type it.
+- In a colour's spools: a **Refill** switch on each sealed spool.
+- In the **+** screen: a **Refill (no spool)** chip (remembered), and two buttons to set *all* sealed and ordered spools to refill or back to with spool — handy when you switch this on and most of your stock is refills.
+
+`sensor.filament_stock` gets the attributes `refills_enabled` and `empty_spools`, so you can warn yourself when you run low:
+
+```yaml
+triggers:
+  - trigger: template
+    value_template: "{{ state_attr('sensor.filament_stock', 'empty_spools') | int(0) < 2 }}"
+actions:
+  - action: persistent_notification.create
+    data:
+      message: Fewer than 2 empty spools left for refills.
+```
+
+Switching it off hides everything again; the refill marks and the count are kept for when you switch it back on.
 
 ## How it works
 
