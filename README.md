@@ -132,11 +132,11 @@ With print costs on, three cost sensors are added; see [Print costs](#print-cost
 
 | You… | Do this |
 | --- | --- |
-| load a new Bambu spool into the AMS | Nothing. The oldest sealed spool of that colour becomes open. |
+| load a new Bambu spool into the AMS | Nothing. The oldest sealed spool of that colour becomes open (with refills on: see [Refills and empty spools](#refills-and-empty-spools-optional)). |
 | finish a spool | Nothing. At 10 g it is written off. Took it out earlier? Tap the colour, then **Empty → Sure?**. |
 | buy filament | **+** → *Ordered* → tap the colours. When the parcel arrives: **Arrived** or **All arrived**. |
 | buy filament and put it straight on the shelf | **+** → *In stock* → tap the colours. |
-| added one too many | Tap the colour, then **−** on a sealed spool. |
+| added one too many | Tap the colour, then **−** on that sealed spool: exactly that one is removed. |
 | use a spool without RFID or on an external holder | Add it as sealed, then set its weight with the action `ams_filament_stock.set_weight` (this makes it open). |
 
 ### Actions
@@ -147,7 +147,7 @@ The card uses these actions. You can also use them yourself in automations or fr
 | --- | --- | --- |
 | `ams_filament_stock.add` | `fid`, `type`, `hex`, `color`, `count`, `status` (`sealed`/`ordered`), `refill` (optional) | Add spools |
 | `ams_filament_stock.finished` | `id` | Remove one spool (empty) |
-| `ams_filament_stock.remove_sealed` | `fid`, `hex` | Remove the newest sealed spool of that colour |
+| `ams_filament_stock.remove_sealed` | `fid`, `hex` | Remove the newest sealed spool of that colour (the card's **−** removes the exact spool instead, with `finished`) |
 | `ams_filament_stock.arrived` | `id` (optional) | Ordered → sealed. Without `id`: all ordered spools |
 | `ams_filament_stock.set_weight` | `id`, `g` | Set the remaining weight |
 | `ams_filament_stock.set_refill` | `id` (optional), `refill` | Sealed or ordered spool → refill (`true`) or with spool (`false`). Without `id`: all sealed and ordered spools |
@@ -252,6 +252,7 @@ Mostly spools with spool? Skip step 1 and turn **Refill** on for the few refills
 - **Buying:** in the **+** screen, turn on the chip **Refill (no spool)** before you tap the colours. The card remembers it.
 - **Refills look different:** a smaller coil in a dashed circle. Counts say how many are refills, e.g. `2 sealed (1 refill)`.
 - **Ordered refills:** the *On the way* row has a **Refill** button for that colour.
+- **The card's header counts rolls of filament**, refills included: setting a roll to refill doesn't change it. The number of physical spools is `sensor.filament_stock_spools` (see below).
 - **Wrong guess?** Say *Assume a refill went in* is on, but you put in the spool with spool. Then a refill was opened and one empty spool taken. Fix: turn **Refill** on for the sealed spool that's left, and tap **+** once at **Empty spools**.
 
 ### What happens when
