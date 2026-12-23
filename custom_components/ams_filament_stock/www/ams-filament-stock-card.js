@@ -316,6 +316,7 @@ button:focus-visible,[role=button]:focus-visible{outline:2px solid var(--fs-acce
 .sw em{position:absolute;top:2px;right:6px;font-style:normal;font-size:.68rem;font-weight:700;background:var(--fs-ok);color:#fff;border-radius:9px;min-width:18px;padding:1px 4px}
 .foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;font-size:.85rem;color:var(--fs-muted)}
 .ow{display:grid;grid-template-columns:30px 1fr auto auto;gap:8px;align-items:center;padding:5px 4px;border-top:1px dashed var(--fs-line)}
+.ow.r{grid-template-columns:30px 1fr auto auto auto}
 .ow svg{display:block;opacity:.75}.ow .n{font-size:.85rem;min-width:0}.ow .n small{display:block;color:var(--fs-muted);font-size:.72rem}
 .thr{display:flex;justify-content:space-between;align-items:center;margin:14px 0 4px}.thr .th{margin:0}
 .onway{border:1.5px dashed var(--fs-line);border-radius:10px;padding:2px 8px 4px;margin-top:10px}
@@ -370,6 +371,9 @@ class FilamentStockCard extends Base {
         return false;
       }
     })();
+    this.shadowRoot.addEventListener("focusout", (e) => {
+      if (this._editEmpty && e.target.classList && e.target.classList.contains("esin")) this._stopEditEmpty();
+    });
     this.shadowRoot.addEventListener("change", (e) => {
       if (e.target.classList && e.target.classList.contains("esin")) this._setEmpty(e.target.value);
     });
@@ -381,10 +385,7 @@ class FilamentStockCard extends Base {
     this.shadowRoot.addEventListener("keydown", (e) => {
       if (e.target.classList && e.target.classList.contains("esin")) {
         if (e.key === "Enter") e.target.blur(); // blur fires change → saved
-        if (e.key === "Escape") {
-          this._editEmpty = false;
-          this._render();
-        }
+        if (e.key === "Escape") this._stopEditEmpty();
         return;
       }
       if ((e.key === "Enter" || e.key === " ") && e.target.getAttribute("role") === "button") {
@@ -422,6 +423,7 @@ class FilamentStockCard extends Base {
     const st = h.states[this._entity];
     const key = st ? st.state + "|" + st.last_updated : "-";
     if (key === this._key0) return;
+    if (this._editEmpty) return; // typing the empty-spool count: render when done (keeps focus)
     this._key0 = key;
     this._ams = amsPlaces(st && st.attributes);
     this._render();
@@ -492,6 +494,12 @@ class FilamentStockCard extends Base {
 <button class="rb" data-act="emptymore" aria-label="${esc(t.emptyMore)}">+</button></div>`;
   }
 
+  _stopEditEmpty() {
+    this._editEmpty = false;
+    this._emptyTyped = undefined;
+    this._render();
+  }
+
   _setEmpty(v) {
     const n = Math.max(0, Math.min(999, parseInt(String(v), 10) || 0));
     this._editEmpty = false;
@@ -554,8 +562,12 @@ class FilamentStockCard extends Base {
         const last = k.spools[k.spools.length - 1];
         const icon = this._refills && k.refills === k.ordered ? refillSpool(k.hex, 26, k.cols) : spool(k.hex, 26, 1, k.cols);
         const ref = this._refills && k.refills ? ` (${k.refills} ${t.refill})` : "";
-        return `<div class="ow">${icon}<div class="n">${esc(k.name)}<small>${esc(k.type)} · ${k.ordered} ${t.ordered}${ref}</small></div>
-<button class="btn" data-act="arrived" data-id="${esc(first.id)}" aria-label="${esc(t.arrivedAria(k.name))}">${t.arrived}</button>
+        const all = k.refills === k.ordered;
+        const tog = this._refills
+          ? `<button class="btn" data-act="refillcolor" data-ids="${esc(k.spools.map((s) => s.id).join(","))}" data-r="${all ? "0" : "1"}" aria-pressed="${all}" aria-label="${esc(t.refillAria)}">${t.refillToggle}</button>`
+          : "";
+        return `<div class="ow${this._refills ? " r" : ""}">${icon}<div class="n">${esc(k.name)}<small>${esc(k.type)} · ${k.ordered} ${t.ordered}${ref}</small></div>
+${tog}<button class="btn" data-act="arrived" data-id="${esc(first.id)}" aria-label="${esc(t.arrivedAria(k.name))}">${t.arrived}</button>
 <button class="btn" data-act="unorder" data-id="${esc(last.id)}" aria-label="${esc(t.unorderAria(k.name))}">−</button></div>`;
       })
       .join("");
@@ -749,6 +761,9 @@ class FilamentStockCard extends Base {
       this._call("set_empty_spools", { count: Math.max(0, this._empty + (act === "emptymore" ? 1 : -1)) }, this._t.errEmpty);
     } else if (act === "refill") {
       this._call("set_refill", { id: d.id, refill: d.r === "1" }, this._t.errRefill);
+    } else if (act === "refillcolor") {
+      // Every ordered spool of this colour: refill, or (when all already are) with spool.
+      for (const id of d.ids.split(",")) this._call("set_refill", { id, refill: d.r === "1" }, this._t.errRefill);
     } else if (act === "bulk") {
       this._call("set_refill", { refill: d.r === "1" }, this._t.errRefill);
     } else if (act === "addrefill") {
