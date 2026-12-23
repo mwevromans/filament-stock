@@ -38,11 +38,11 @@
         "description": "A refill is filament without a spool: it goes into the AMS on an empty spool you already have.",
         "data": {
           "track_empty_spools": "Track empty spools automatically",
-          "refill_first": "Open refills first"
+          "refill_first": "Assume a refill went in"
         },
         "data_description": {
           "track_empty_spools": "A refill that goes into the AMS takes one empty spool; an open spool that runs out gives one back. Off: you only change the count yourself on the card.",
-          "refill_first": "The AMS can't tell a refill from a spool. When you have both of that colour sealed, a new spool in the AMS opens a refill. Off: the oldest sealed one."
+          "refill_first": "The AMS can't tell a refill from a spool. When you have both of that colour sealed: on = a refill is opened (and takes an empty spool), off = a spool with spool is opened."
         }
       }
     },
@@ -92,11 +92,11 @@
         "description": "A refill is filament without a spool: it goes into the AMS on an empty spool you already have.",
         "data": {
           "track_empty_spools": "Track empty spools automatically",
-          "refill_first": "Open refills first"
+          "refill_first": "Assume a refill went in"
         },
         "data_description": {
           "track_empty_spools": "A refill that goes into the AMS takes one empty spool; an open spool that runs out gives one back. Off: you only change the count yourself on the card.",
-          "refill_first": "The AMS can't tell a refill from a spool. When you have both of that colour sealed, a new spool in the AMS opens a refill. Off: the oldest sealed one."
+          "refill_first": "The AMS can't tell a refill from a spool. When you have both of that colour sealed: on = a refill is opened (and takes an empty spool), off = a spool with spool is opened."
         }
       }
     },

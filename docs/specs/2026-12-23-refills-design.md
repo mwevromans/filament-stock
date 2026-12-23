@@ -22,9 +22,10 @@ a refill, and how many empty spools are left, so a refill is never waiting for a
 - With the main switch on, two more settings, so people who work differently can switch them off:
   - **Track empty spools** (on by default): the two automatic changes above. Off = the count only
     changes by hand.
-  - **Open refills first** (on by default): when a new spool appears in the AMS and the stock has
-    sealed spools of that filament and colour both with and without spool, open a refill. Off =
-    the oldest sealed one, refill or not (today's behaviour).
+  - **Assume a refill went in** (`refill_first`, on by default): when a new spool appears in the AMS
+    and the stock has sealed spools of that filament and colour both with and without spool: on =
+    open a refill, off = open a spool with spool. (Changed on 23-12 after testing: off used to mean
+    "the oldest, whatever it is", which read as a contradiction.)
 
 ## Non-goals
 

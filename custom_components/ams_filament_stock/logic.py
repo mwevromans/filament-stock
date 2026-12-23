@@ -58,13 +58,15 @@ def _new_spool(seed_id: str, src: dict, status: str, g: int, today: str) -> dict
     } | ({"refill": True} if src.get("refill") else {})
 
 
-def _oldest(lst: list[dict], status: str, fid: str, hx: str, prefer_refill: bool = False) -> int:
+def _oldest(lst: list[dict], status: str, fid: str, hx: str, prefer_refill: bool | None = None) -> int:
     """Index of the oldest spool with this status, filament and colour; -1 if none.
 
-    prefer_refill: a refill beats a spool with spool, whatever their age.
+    prefer_refill: True = a refill goes first, False = a spool with spool goes first
+    (whatever their age); None = only age counts.
     """
     def rank(s: dict) -> tuple:
-        return (not (prefer_refill and s.get("refill")), s["since"])
+        first = prefer_refill is None or bool(s.get("refill")) == prefer_refill
+        return (not first, s["since"])
 
     best = -1
     for i, s in enumerate(lst):
@@ -102,8 +104,9 @@ def step(
     - available: tray sensors that are available right now (also empty ones).
     - refills: refills and empty spools switched on. Then, with track_empty, opening
       a refill takes an empty spool and writing off an open spool gives one back;
-      with refill_first, a new spool in the AMS opens a refill before a spool with
-      spool. Off: no preference and the count only changes through its own action.
+      a new spool in the AMS opens a refill first (refill_first) or a spool with
+      spool first (not refill_first). Off: only age counts and the count only
+      changes through its own action.
     """
     lst = [dict(s, hex=norm_hex(s.get("hex"))) for s in spools]
     off = _off_entries(written_off)
@@ -113,7 +116,7 @@ def step(
     n = 0
     opened_refills = 0
     freed = 0
-    prefer = refills and refill_first
+    prefer = refill_first if refills else None
 
     def opened(s: dict, **change: Any) -> dict:
         """s becomes open: a refill now sits on a spool, so it is no refill any more."""

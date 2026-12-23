@@ -332,10 +332,16 @@ def test_refill_first_opens_refill_and_takes_a_spool():
     assert by_id(out, "old")["status"] == "sealed" and out["empty_spools"] == 1
 
 
-def test_refill_first_off_opens_oldest():
-    sp = [spool(id="old", status="sealed", since="2026-01-01"), spool(id="r", status="sealed", refill=True, since="2026-06-01")]
+def test_refill_first_off_opens_spool_with_spool():
+    sp = [spool(id="r", status="sealed", refill=True, since="2026-01-01"), spool(id="w", status="sealed", since="2026-06-01")]
     out = step(sp, [slot(uuid="U1")], {"action": "sync"}, empty_spools=2, refill_first=False, **R)
-    assert by_id(out, "old")["status"] == "open" and out["empty_spools"] == 2
+    assert by_id(out, "w")["status"] == "open" and by_id(out, "r")["status"] == "sealed" and out["empty_spools"] == 2
+
+
+def test_refills_off_opens_oldest_whatever_it_is():
+    sp = [spool(id="r", status="sealed", refill=True, since="2026-01-01"), spool(id="w", status="sealed", since="2026-06-01")]
+    out = step(sp, [slot(uuid="U1")], {"action": "sync"})
+    assert by_id(out, "r")["status"] == "open"
 
 
 def test_count_never_below_zero():

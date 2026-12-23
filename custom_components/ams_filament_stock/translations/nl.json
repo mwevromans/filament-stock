@@ -38,11 +38,11 @@
         "description": "Een refill is filament zonder spoel: die gaat het AMS in op een lege spoel die je al hebt.",
         "data": {
           "track_empty_spools": "Lege spoelen automatisch bijhouden",
-          "refill_first": "Refill eerst openen"
+          "refill_first": "Uitgaan van een refill"
         },
         "data_description": {
           "track_empty_spools": "Gaat er een refill het AMS in, dan gaat er één lege spoel af; raakt een open spoel op, dan komt er één bij. Uit: je past het aantal alleen zelf aan op de kaart.",
-          "refill_first": "Het AMS ziet geen verschil tussen een refill en een spoel. Heb je van die kleur allebei dicht, dan opent een nieuwe spoel in het AMS een refill. Uit: de oudste dichte."
+          "refill_first": "Het AMS ziet geen verschil tussen een refill en een spoel. Heb je van die kleur allebei dicht: aan = er wordt een refill geopend (en die neemt een lege spoel), uit = er wordt een spoel met spoel geopend."
         }
       }
     },
@@ -92,11 +92,11 @@
         "description": "Een refill is filament zonder spoel: die gaat het AMS in op een lege spoel die je al hebt.",
         "data": {
           "track_empty_spools": "Lege spoelen automatisch bijhouden",
-          "refill_first": "Refill eerst openen"
+          "refill_first": "Uitgaan van een refill"
         },
         "data_description": {
           "track_empty_spools": "Gaat er een refill het AMS in, dan gaat er één lege spoel af; raakt een open spoel op, dan komt er één bij. Uit: je past het aantal alleen zelf aan op de kaart.",
-          "refill_first": "Het AMS ziet geen verschil tussen een refill en een spoel. Heb je van die kleur allebei dicht, dan opent een nieuwe spoel in het AMS een refill. Uit: de oudste dichte."
+          "refill_first": "Het AMS ziet geen verschil tussen een refill en een spoel. Heb je van die kleur allebei dicht: aan = er wordt een refill geopend (en die neemt een lege spoel), uit = er wordt een spoel met spoel geopend."
         }
       }
     },

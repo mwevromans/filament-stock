@@ -219,7 +219,7 @@ actions:
 A refill is filament without a spool: it goes into the AMS on an empty spool you already have. Off by default. Turn it on with ⚙️ **Configure** on the integration → **Track refills and empty spools**. A second screen asks for:
 
 - **Track empty spools automatically** (on): a refill that goes into the AMS takes one empty spool; an open spool that runs out gives one back. Off: you only change the count yourself.
-- **Open refills first** (on): the AMS can't tell a refill from a spool. When you have both of a colour sealed, a new spool in the AMS opens a refill. Off: the oldest sealed one.
+- **Assume a refill went in** (on): the AMS can't tell a refill from a spool. When you have both of a colour sealed: on = a refill is opened (and takes an empty spool), off = a spool with spool is opened.
 
 On the card:
 
