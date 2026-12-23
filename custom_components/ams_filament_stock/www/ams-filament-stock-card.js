@@ -145,6 +145,10 @@ export const counts = (k, t = TEXTS.en, refills = false) =>
     k.open ? `${k.open} ${t.open}` : "",
   ].filter(Boolean).join(" · ");
 
+// One icon for a whole colour: the refill icon only when nothing of it is on a spool —
+// no open roll (that sits on a spool) and every sealed and ordered roll a refill.
+export const allRefill = (k) => k.refills > 0 && !k.open && k.refills === k.sealed + k.ordered;
+
 export const weight = (g, t = TEXTS.en) => {
   if (g < 1000) return `${Math.round(g)} g`;
   const kg = String(Math.round(g / 100) / 10);
@@ -513,6 +517,11 @@ class FilamentStockCard extends Base {
     return this._refills && s.refill && s.status !== "open" ? refillSpool(k.hex, size, k.cols) : spool(k.hex, size, frac, k.cols);
   }
 
+  // Icon for a whole colour (tiles, list).
+  _colorIcon(k, size) {
+    return this._refills && allRefill(k) ? refillSpool(k.hex, size, k.cols) : spool(k.hex, size, 1, k.cols);
+  }
+
   _costPart() {
     const t = this._t;
     const line = costLine(this._costs, t);
@@ -590,7 +599,7 @@ ${tog}<button class="btn" data-act="arrived" data-id="${esc(first.id)}" aria-lab
     const line = compact
       ? `${k.sealed ? k.sealed + t.sealedLetter + " " : ""}${k.open ? k.open + t.openLetter : ""}`
       : `${counts(k, t, this._refills)}<br>${k.open ? weight(k.openG, t) : k.sealed + " × 1 kg"}`;
-    return `<div class="tile${active}" ${this._btnAttr(k)}>${badge}${spool(k.hex, compact ? 34 : 44, 1, k.cols)}<div class="n">${esc(k.name)}</div><div class="c">${line}</div></div>`;
+    return `<div class="tile${active}" ${this._btnAttr(k)}>${badge}${this._colorIcon(k, compact ? 34 : 44)}<div class="n">${esc(k.name)}</div><div class="c">${line}</div></div>`;
   }
 
   _shelfRow(k) {
@@ -611,7 +620,7 @@ ${tog}<button class="btn" data-act="arrived" data-id="${esc(first.id)}" aria-lab
   _listRow(k) {
     const active = this._key(k) === this._open;
     const badge = k.inAms ? ` <span class="badge inline">${esc(amsLabel(k.ams))}</span>` : "";
-    return `<div class="lr${active ? " active" : ""}" ${this._btnAttr(k)}>${spool(k.hex, 30, 1, k.cols)}<div class="n">${esc(k.name)}${badge}<small>${esc(k.type)} · ${counts(k, this._t, this._refills)}</small><div class="bar"><i style="width:${Math.min(100, k.totalG / 30)}%"></i></div></div><div class="g">${weight(k.totalG, this._t)}</div></div>${active ? this._detail(k) : ""}`;
+    return `<div class="lr${active ? " active" : ""}" ${this._btnAttr(k)}>${this._colorIcon(k, 30)}<div class="n">${esc(k.name)}${badge}<small>${esc(k.type)} · ${counts(k, this._t, this._refills)}</small><div class="bar"><i style="width:${Math.min(100, k.totalG / 30)}%"></i></div></div><div class="g">${weight(k.totalG, this._t)}</div></div>${active ? this._detail(k) : ""}`;
   }
 
   _detail(k) {

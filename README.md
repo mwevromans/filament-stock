@@ -250,7 +250,7 @@ Mostly spools with spool? Skip step 1 and turn **Refill** on for the few refills
 ### Every day
 
 - **Buying:** in the **+** screen, turn on the chip **Refill (no spool)** before you tap the colours. The card remembers it.
-- **Refills look different:** a smaller coil in a dashed circle. Counts say how many are refills, e.g. `2 sealed (1 refill)`.
+- **Refills look different:** a smaller coil in a dashed circle. Counts say how many are refills, e.g. `2 sealed (1 refill)`. In the shelf view and the detail list every roll has its own icon. Tiles and the list show one icon per colour: that one is dashed only when nothing of that colour is on a spool (no open roll, every sealed and ordered roll a refill).
 - **Ordered refills:** the *On the way* row has a **Refill** button for that colour.
 - **The card's header counts rolls of filament**, refills included: setting a roll to refill doesn't change it. The number of physical spools is `sensor.filament_stock_spools` (see below).
 - **Wrong guess?** Say *Assume a refill went in* is on, but you put in the spool with spool. Then a refill was opened and one empty spool taken. Fix: turn **Refill** on for the sealed spool that's left, and tap **+** once at **Empty spools**.

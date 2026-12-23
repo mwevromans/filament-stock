@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 // @ts-expect-error plain JS module
-import { group, colorName, amsPlaces, amsLabel, counts, weight, byWeight, normHex, split, stockEntity, refillSpool, TEXTS } from "../custom_components/ams_filament_stock/www/ams-filament-stock-card.js";
+import { group, colorName, amsPlaces, amsLabel, counts, weight, byWeight, normHex, split, stockEntity, refillSpool, allRefill, TEXTS } from "../custom_components/ams_filament_stock/www/ams-filament-stock-card.js";
 
 const cat = [{ fid: "GFA00", type: "PLA", hex: "#000000", cols: ["#000000"], name: "Black", code: "10101" }];
 const sp = (o: any) => ({ id: "x", fid: "GFA00", type: "PLA", hex: "#000000", color: "Black", status: "sealed", uuid: "", g: 1000, since: "", ...o });
@@ -141,6 +141,16 @@ describe("print costs in the card", () => {
     const k = { sealed: 2, open: 1, refills: 1 };
     expect(counts(k, TEXTS.nl)).toBe("2 dicht · 1 open");
     expect(counts(k, TEXTS.nl, true)).toBe("2 dicht (1 refill) · 1 open");
+  });
+  it("allRefill: one icon per colour is a refill only when every sealed and ordered roll is one", () => {
+    expect(allRefill({ sealed: 2, ordered: 0, refills: 2 })).toBe(true);
+    expect(allRefill({ sealed: 2, ordered: 1, refills: 3 })).toBe(true);
+    expect(allRefill({ sealed: 2, ordered: 0, refills: 1 })).toBe(false);
+    expect(allRefill({ sealed: 0, ordered: 0, refills: 0 })).toBe(false);
+  });
+  it("allRefill: an open roll sits on a spool, so the colour is not all refill", () => {
+    expect(allRefill({ sealed: 4, ordered: 0, open: 2, refills: 4 })).toBe(false);
+    expect(allRefill({ sealed: 1, ordered: 0, open: 0, refills: 1 })).toBe(true);
   });
   it("refillSpool draws a dashed spool outline", () => {
     expect(refillSpool("#C12E1F", 40)).toContain("stroke-dasharray");
