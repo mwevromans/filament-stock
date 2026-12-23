@@ -245,6 +245,20 @@
       },
       "total_print_costs": {
         "name": "Total print costs"
+      },
+      "spools": {
+        "name": "Spools",
+        "state_attributes": {
+          "empty": {
+            "name": "Empty"
+          },
+          "in_use": {
+            "name": "In use"
+          },
+          "sealed": {
+            "name": "Sealed with spool"
+          }
+        }
       }
     },
     "button": {

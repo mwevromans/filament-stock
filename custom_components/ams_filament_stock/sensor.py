@@ -20,6 +20,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import FilamentStock
 from .const import CONF_REFILLS_ENABLED, DOMAIN
+from .logic import spool_counts
 from .print_costs import PrintCosts
 
 
@@ -55,11 +56,15 @@ SENSORS = (
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
     stock: FilamentStock = entry.runtime_data
     entities: list[SensorEntity] = [FilamentStockSensor(stock), *(CountSensor(stock, d) for d in SENSORS)]
+    reg = er.async_get(hass)
+    if entry.options.get(CONF_REFILLS_ENABLED):
+        entities.append(SpoolsSensor(stock))
+    elif eid := reg.async_get_entity_id("sensor", DOMAIN, "filament_stock_spools"):
+        reg.async_remove(eid)  # refills off: no leftover entity
     if stock.costs:
         entities += [CostSensor(stock, d) for d in COST_SENSORS]
     else:
         # Print costs off: no leftover cost entities (they'd show as unavailable).
-        reg = er.async_get(hass)
         for d in COST_SENSORS:
             if eid := reg.async_get_entity_id("sensor", DOMAIN, f"filament_stock_{d.key}"):
                 reg.async_remove(eid)
@@ -131,6 +136,27 @@ class CountSensor(_Base):
     @property
     def native_value(self) -> Any:
         return self.entity_description.value(self._stock)
+
+
+class SpoolsSensor(_Base):
+    """Physical spools you have (only with refills on): empty + in use + sealed with spool."""
+
+    _attr_translation_key = "spools"
+    _attr_unique_id = "filament_stock_spools"
+    _attr_icon = "mdi:album"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def _counts(self) -> dict:
+        return spool_counts(self._stock.data["spools"], self._stock.data.get("empty_spools", 0))
+
+    @property
+    def native_value(self) -> int:
+        return self._counts()["total"]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        c = self._counts()
+        return {"empty": c["empty"], "in_use": c["in_use"], "sealed": c["sealed"]}
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -404,3 +404,9 @@ def test_unknown_roll_counts_as_refill_when_switched_on():
     assert out["empty_spools"] == 3
     out = step(other, [slot(uuid="U1")], {"action": "sync"}, empty_spools=3, unknown_is_refill=True)
     assert out["empty_spools"] == 3
+
+
+def test_spool_counts_physical_spools():
+    sp = [spool(id="a", status="open"), spool(id="b", status="sealed"), spool(id="c", status="sealed", refill=True),
+          spool(id="d", status="ordered"), spool(id="e", status="sealed", refill=False)]
+    assert logic.spool_counts(sp, 3) == {"total": 6, "empty": 3, "in_use": 1, "sealed": 2}

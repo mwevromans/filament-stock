@@ -245,6 +245,20 @@
       },
       "total_print_costs": {
         "name": "Totale printkosten"
+      },
+      "spools": {
+        "name": "Spoelen",
+        "state_attributes": {
+          "empty": {
+            "name": "Leeg"
+          },
+          "in_use": {
+            "name": "In gebruik"
+          },
+          "sealed": {
+            "name": "Verpakt met spoel"
+          }
+        }
       }
     },
     "button": {

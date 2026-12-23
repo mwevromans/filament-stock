@@ -300,13 +300,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await stock.costs.async_load()
     entry.runtime_data = stock
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    # Print costs switched on or off: reload, so their entities come and go. Any other
-    # setting (prices, notify, write-off, refills) is read live: just sync, no reload, no
+    # Print costs or refills switched on or off: reload, so their entities come and go. Any other
+    # setting (prices, notify, write-off, the refill settings) is read live: just sync, no reload, no
     # unavailable blip in the logbook.
     costs_on = stock.costs is not None
+    refills_on = bool(entry.options.get(CONF_REFILLS_ENABLED))
 
     async def options_updated(_hass: HomeAssistant, _entry: ConfigEntry) -> None:
-        if bool(_entry.options.get(CONF_COSTS_ENABLED)) != costs_on:
+        if bool(_entry.options.get(CONF_COSTS_ENABLED)) != costs_on or bool(
+            _entry.options.get(CONF_REFILLS_ENABLED)
+        ) != refills_on:
             await hass.config_entries.async_reload(entry.entry_id)
         else:
             await stock.run({"action": "sync"})

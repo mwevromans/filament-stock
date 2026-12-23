@@ -126,7 +126,7 @@ The integration adds a device **Filament stock** with:
 | `sensor.filament_stock_total_filament` | Total filament in stock, in kg (sealed spools count as 1 kg) |
 | `button.filament_stock_all_arrived` | All ordered spools arrived |
 
-With print costs on, three cost sensors are added; see [Print costs](#print-costs-optional).
+With print costs on, three cost sensors are added; see [Print costs](#print-costs-optional). With refills on, `sensor.filament_stock_spools` is added; see [Refills and empty spools](#refills-and-empty-spools-optional).
 
 ## Everyday use
 
@@ -274,7 +274,9 @@ Also:
 
 ### For automations
 
-`sensor.filament_stock` has the attributes `refills_enabled` and `empty_spools`. Warn yourself when you run low:
+`sensor.filament_stock_spools` is the number of spools you physically have: **empty** + **in use** (open) + **sealed with spool**. Refills and ordered filament don't count: they have no spool yet. The three parts are attributes (`empty`, `in_use`, `sealed`). It only exists while this part is switched on.
+
+`sensor.filament_stock` also has the attributes `refills_enabled` and `empty_spools`. Warn yourself when you run low:
 
 ```yaml
 triggers:
@@ -288,7 +290,7 @@ actions:
 
 ### Switching it off
 
-Turn off **Track refills and empty spools**. The card looks as before. The refill marks and the count are kept and come back when you switch it on again.
+Turn off **Track refills and empty spools**. The card looks as before and `sensor.filament_stock_spools` is removed. The refill marks and the count are kept and come back when you switch it on again.
 
 ## How it works
 

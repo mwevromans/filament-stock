@@ -58,6 +58,14 @@ def _new_spool(seed_id: str, src: dict, status: str, g: int, today: str) -> dict
     } | ({"refill": True} if src.get("refill") else {})
 
 
+def spool_counts(spools: list[dict], empty_spools: int) -> dict:
+    """Physical spools you have: empty + in use (open) + sealed with spool. Refills and ordered: none."""
+    in_use = sum(1 for s in spools if s["status"] == "open")
+    sealed = sum(1 for s in spools if s["status"] == "sealed" and not s.get("refill"))
+    empty = max(0, int(empty_spools))
+    return {"total": empty + in_use + sealed, "empty": empty, "in_use": in_use, "sealed": sealed}
+
+
 def _oldest(lst: list[dict], status: str, fid: str, hx: str, prefer_refill: bool | None = None) -> int:
     """Index of the oldest spool with this status, filament and colour; -1 if none.
 
