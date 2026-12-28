@@ -24,6 +24,18 @@ def test_tray_for_key_matches_ams_and_slot():
     assert costs.tray_for_key("External Spool", trays) is None
 
 
+def test_tray_for_key_matches_ams_ht():
+    # ha-bambulab: print_weight calls an AMS HT "AMS HT <n>" (one spool, no tray number),
+    # and its device is "<printer>_AMS_<127 + n>".
+    assert costs.ams_key("A1_AMS_128") == "128"
+    one = {"sensor.a1_ams_128_tray_1": {"ams": "HT", "key": "128", "slot": 1},
+           "sensor.a1_ams_1_tray_1": {"ams": "1", "key": "1", "slot": 1}}
+    assert costs.tray_for_key("AMS HT 1", one) == "sensor.a1_ams_128_tray_1"
+    assert costs.tray_for_key("AMS HT 2", one) is None
+    two = {"ht1": {"ams": "HT", "key": "128", "slot": 1}, "ht2": {"ams": "HT", "key": "129", "slot": 1}}
+    assert costs.tray_for_key("AMS HT 2", two) == "ht2"
+
+
 def test_filament_cost_uses_price_per_type_and_spool_size():
     trays = {"t2": {"ams": "3P", "slot": 2}, "t3": {"ams": "3P", "slot": 3}}
     spools = {"t2": {"fid": "GFA01", "type": "PLA Matte", "color": "Bone White", "size_g": 1000},
