@@ -42,12 +42,16 @@ def ams_key(device_name: str | None) -> str | None:
 
 
 def tray_for_key(key: str, trays: dict[str, dict]) -> str | None:
-    """'AMS 3P Tray 2' or 'AMS 1 Tray 2' (a print_weight attribute) → the tray entity with that AMS
+    """'AMS 3P Tray 2', 'AMS 1 Tray 2' or 'AMS HT 1' (a print_weight attribute) → the tray entity with that AMS
     and slot. Numbered AMS units match on their key from the device name, rack units on either."""
+    ht = re.match(r"^AMS HT (\d+)$", key.strip(), re.IGNORECASE)
     m = re.match(r"^AMS (.+) Tray (\d+)$", key.strip(), re.IGNORECASE)
-    if not m:
+    if ht:  # one spool, no tray number: HT <n> is the unit ha-bambulab calls AMS_<127 + n>
+        ams, slot = str(127 + int(ht.group(1))), 1
+    elif m:
+        ams, slot = m.group(1).strip().lower(), int(m.group(2))
+    else:
         return None
-    ams, slot = m.group(1).strip().lower(), int(m.group(2))
     for entity, t in trays.items():
         names = {str(t.get("ams", "")).lower(), str(t.get("key") or "").lower()}
         if ams in names and t.get("slot") == slot:

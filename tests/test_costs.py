@@ -24,6 +24,15 @@ def test_tray_for_key_matches_ams_and_slot():
     assert costs.tray_for_key("External Spool", trays) is None
 
 
+def test_tray_for_key_matches_ams_ht():
+    # ha-bambulab calls an AMS HT "AMS HT <n>" in print_weight (no tray): unit 127 + n, its only slot.
+    trays = {"ht1": {"ams": "HT", "key": "128", "slot": 1}, "ams1": {"ams": "1", "key": "1", "slot": 1}}
+    assert costs.tray_for_key("AMS HT 1", trays) == "ht1"
+    assert costs.tray_for_key("AMS HT 2", trays) is None
+    two = {"ht1": {"ams": "128", "key": "128", "slot": 1}, "ht2": {"ams": "129", "key": "129", "slot": 1}}
+    assert costs.tray_for_key("AMS HT 2", two) == "ht2"
+
+
 def test_filament_cost_uses_price_per_type_and_spool_size():
     trays = {"t2": {"ams": "3P", "slot": 2}, "t3": {"ams": "3P", "slot": 3}}
     spools = {"t2": {"fid": "GFA01", "type": "PLA Matte", "color": "Bone White", "size_g": 1000},
